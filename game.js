@@ -371,6 +371,94 @@ const SHOP={x0:19,x1:34,z0:13,z1:26,h:9};
   }
 })();
 
+
+/* billboards & shop ads */
+const adDefs=[['نور موبايلات','#0b3d91','#ffd54a','أحدث الأجهزة'],['مياه نقية','#0e7490','#ffffff','من القلب'],
+  ['أحمد للملابس','#7c1d1d','#ffe9b0','أزياء رجالي'],['بوفيه الأمانة','#14532d','#fde68a','أكل بيتي'],
+  ['نت سريع','#4c1d95','#e9d5ff','سرعة لحد بيتك'],['شاورما الشام','#b91c1c','#fff7ed','طعم مش هتنساه']];
+function adTexture(title,bg,fg,sub){
+  const W=512,H=256,c=cv(W,H),g=c.getContext('2d');
+  const gr=g.createLinearGradient(0,0,W,H);
+  gr.addColorStop(0,bg); gr.addColorStop(1,'#0b0b0b');
+  g.fillStyle=gr; g.fillRect(0,0,W,H);
+  g.fillStyle=fg; g.textAlign='center'; g.textBaseline='middle';
+  g.font='900 76px Cairo, Tahoma, sans-serif';
+  g.fillText(title,W/2,H*0.42);
+  g.font='700 34px Cairo, Tahoma, sans-serif';
+  g.globalAlpha=0.85; g.fillText(sub,W/2,H*0.72); g.globalAlpha=1;
+  g.strokeStyle=fg; g.lineWidth=6; g.strokeRect(10,10,W-20,H-20);
+  return tex(c);
+}
+const adMats=adDefs.map(function(a){ return new THREE.MeshBasicMaterial({map:adTexture(a[0],a[1],a[2],a[3])}); });
+function billboard(x,y,z,w,h,idx,faceNeg){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),adMats[idx%adMats.length]);
+  m.position.set(x,y,z);
+  m.rotation.y=faceNeg?Math.PI:0;
+  world.add(m);
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(w+0.2,h+0.2,0.12),new THREE.MeshStandardMaterial({color:0x2a2a2a,roughness:0.8}));
+  frame.position.set(x,y,z+(faceNeg?0.1:-0.1));
+  world.add(frame);
+  return m;
+}
+(function ads(){
+  let i=0;
+  for(let x=-170;x<190;x+=47){
+    billboard(x,8.4,13.06,7.2,3.2,i++,true);
+    billboard(x+22,9.6,-13.06,7.2,3.2,i++,false);
+  }
+})();
+
+/* banners across the street */
+(function banners(){
+  const c=cv(1024,160), g=c.getContext('2d');
+  g.fillStyle='#a30d18'; g.fillRect(0,0,1024,160);
+  g.strokeStyle='#f0c14b'; g.lineWidth=8; g.strokeRect(8,8,1008,144);
+  g.fillStyle='#ffd24a'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='900 84px Cairo, Tahoma, sans-serif';
+  g.fillText('أولاد شبانة — حلويات شرقية',512,84);
+  const t=tex(c);
+  for(const x of [-18,64]){
+    const b=new THREE.Mesh(new THREE.PlaneGeometry(15,2.1),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));
+    b.position.set(x,6.6,0); b.rotation.y=Math.PI/2;
+    world.add(b);
+    for(const z of [-9.6,9.6]){
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,7.4,6),metalMat);
+      pole.position.set(x,3.7,z); world.add(pole);
+    }
+  }
+})();
+
+/* street props */
+function vegCart(x,z){
+  const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.35,1.0),new THREE.MeshStandardMaterial({color:0x8a5a2b,roughness:0.9}));
+  base.position.y=0.85; base.castShadow=true; g.add(base);
+  const cols=[0x2f9e44,0xd9480f,0xf0c419,0x9c1f1f];
+  for(let i=0;i<4;i++){
+    const p=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.3,0.8),new THREE.MeshStandardMaterial({color:cols[i],roughness:0.8}));
+    p.position.set(-0.7+i*0.47,1.18,0); g.add(p);
+  }
+  const canopy=new THREE.Mesh(new THREE.ConeGeometry(1.6,0.6,8),new THREE.MeshStandardMaterial({color:0xd94a3a,roughness:0.85}));
+  canopy.position.y=2.4; g.add(canopy);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,1.2,6),metalMat);
+  pole.position.y=1.8; g.add(pole);
+  for(const sx of [-0.7,0.7]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.26,0.1,10),new THREE.MeshStandardMaterial({color:0x151515,roughness:0.95}));
+    w.rotation.z=Math.PI/2; w.position.set(sx,0.3,0.45); g.add(w);
+  }
+  g.position.set(x,0.26,z); world.add(g);
+}
+vegCart(-16,11.2); vegCart(52,-11.2);
+function bin(x,z){
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.3,0.95,10),new THREE.MeshStandardMaterial({color:0x2f5d3a,roughness:0.8}));
+  b.position.set(x,0.74,z); b.castShadow=true; world.add(b);
+}
+bin(2,11.4); bin(-46,11.4); bin(38,-11.4); bin(-96,-11.4);
+for(const p of [[-24,11.2],[24,11.2],[-84,-11.2]]){
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.7,8),new THREE.MeshStandardMaterial({color:0xe2621b,roughness:0.7}));
+  cone.position.set(p[0],0.6,p[1]); world.add(cone);
+}
+
 /* palms */
 const trunkMat=new THREE.MeshStandardMaterial({color:0x7a5c3a,roughness:0.95});
 const frondMat=new THREE.MeshStandardMaterial({color:0x2f7d32,roughness:0.85,flatShading:true});
@@ -498,13 +586,31 @@ mosque(-72,25,1.05);
 mosque(96,-36,1.15);
 
 /* pyramids on the horizon */
+function pyramidMesh(base,height){
+  const hw=base/2;
+  const A=[0,height,0];
+  const c=[[-hw,0,-hw],[hw,0,-hw],[hw,0,hw],[-hw,0,hw]];
+  const shades=[0xd0b085,0x9c7a52,0x7d5f3d,0xb59468];
+  const verts=[],cols=[];
+  for(let i=0;i<4;i++){
+    const p1=c[i], p2=c[(i+1)%4];
+    verts.push(A[0],A[1],A[2], p2[0],p2[1],p2[2], p1[0],p1[1],p1[2]);
+    const col=new THREE.Color(shades[i]);
+    for(let k=0;k<3;k++) cols.push(col.r,col.g,col.b);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+  geo.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,flatShading:true,fog:false});
+  return new THREE.Mesh(geo,mat);
+}
 (function pyramids(){
-  const stone=new THREE.MeshStandardMaterial({color:0xd9b98a,roughness:0.95,flatShading:true});
-  const defs=[[560,-70,150,105],[452,110,100,72],[650,45,86,60]];
+  const defs=[[545,-90,140,100],[452,140,96,68],[660,50,84,58]];
   for(const d of defs){
-    const m=new THREE.Mesh(new THREE.ConeGeometry(d[2],d[3],4,1),stone);
-    m.rotation.y=Math.PI/4;
-    m.position.set(d[0],d[3]/2-2,d[1]);
+    const m=pyramidMesh(d[2],d[3]);
+    m.position.set(d[0],0,d[1]);
+    m.rotation.y=rnd(-0.35,0.35);
     world.add(m);
   }
   for(let i=0;i<26;i++){
@@ -675,7 +781,17 @@ function productTexture(name,bg){
 }
 const productMats=productNames.map(p=>new THREE.MeshStandardMaterial({map:productTexture(p[0],p[1]),roughness:0.7}));
 const plasterMat=new THREE.MeshStandardMaterial({color:0xe8dfcc,roughness:0.95});
-const tileMat=new THREE.MeshStandardMaterial({color:0xd8d2c4,roughness:0.55,metalness:0.05});
+function shopTileTex(){
+  const W=256,H=256,c=cv(W,H),g=c.getContext('2d');
+  for(let y=0;y<4;y++) for(let x=0;x<4;x++){
+    g.fillStyle=((x+y)%2)?'#e6ddc9':'#cbbfa4';
+    g.fillRect(x*64,y*64,64,64);
+    g.fillStyle='rgba(0,0,0,0.06)';
+    g.fillRect(x*64,y*64,64,2); g.fillRect(x*64,y*64,2,64);
+  }
+  return c;
+}
+const tileMat=new THREE.MeshStandardMaterial({map:tex(shopTileTex(),6,5),roughness:0.55,metalness:0.05});
 const woodMat=new THREE.MeshStandardMaterial({color:0x6b4a2b,roughness:0.85});
 
 const shopGroup=new THREE.Group();
@@ -774,10 +890,32 @@ world.add(shopGroup);
     sweets.position.set(X0+1.7+i*0.66,1.29,cz-2.2); shopGroup.add(sweets);
   }
   // interior light
-  const pl=new THREE.PointLight(0xffdca8,13,20,2);
+  const pl=new THREE.PointLight(0xffe2b8,7,16,2);
   pl.position.set(cx,3.9,cz); shopGroup.add(pl);
-  const panel=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.08,1.6),new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xfff0cc,emissiveIntensity:0.9}));
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.08,1.6),new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xfff0cc,emissiveIntensity:0.7}));
   panel.position.set(cx,4.18,cz); shopGroup.add(panel);
+
+  // rug + register + stacked boxes + welcome sign
+  const rug=new THREE.Mesh(new THREE.BoxGeometry(4.6,0.03,2.6),new THREE.MeshStandardMaterial({color:0x8e1b2a,roughness:0.95}));
+  rug.position.set(cx-0.6,0.16,cz-3.4); shopGroup.add(rug);
+  const rug2=new THREE.Mesh(new THREE.BoxGeometry(4.0,0.035,2.0),new THREE.MeshStandardMaterial({color:0xd9b46a,roughness:0.95}));
+  rug2.position.set(cx-0.6,0.17,cz-3.4); shopGroup.add(rug2);
+  const reg=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.35,0.45),new THREE.MeshStandardMaterial({color:0x2b2b2b,roughness:0.5,metalness:0.3}));
+  reg.position.set(X0+5.0,1.32,cz-2.2); shopGroup.add(reg);
+  for(let i=0;i<4;i++){
+    const b=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.5,0.6),productMats[i%productMats.length]);
+    b.position.set(X1-1.6,0.4+i*0.52,Z1-3.2); b.rotation.y=rnd(-0.3,0.3); shopGroup.add(b);
+  }
+  const welC=cv(512,128), wg=welC.getContext('2d');
+  wg.fillStyle='#f5efe0'; wg.fillRect(0,0,512,128);
+  wg.strokeStyle='#a30d18'; wg.lineWidth=8; wg.strokeRect(6,6,500,116);
+  wg.fillStyle='#a30d18'; wg.textAlign='center'; wg.textBaseline='middle';
+  wg.font='900 58px Cairo, Tahoma, sans-serif';
+  wg.fillText('أهلاً بيكم',256,66);
+  const wel=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.65),new THREE.MeshBasicMaterial({map:tex(welC)}));
+  wel.position.set(X0+0.55,3.1,cz+2.2); wel.rotation.y=Math.PI/2; shopGroup.add(wel);
+  const chand=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.7,0.35,12),new THREE.MeshStandardMaterial({color:0xd9b46a,metalness:0.6,roughness:0.4}));
+  chand.position.set(cx,3.95,cz-1.5); shopGroup.add(chand);
 
   // shopkeeper
   const keeper=makePerson({shirt:0xf2f2f2,pants:0x3b3b3b,skin:0xb57a4e});
@@ -829,27 +967,58 @@ function shadowBlob(g,w,l){
   const m=new THREE.Mesh(new THREE.PlaneGeometry(w,l),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.3,depthWrite:false}));
   m.rotation.x=-Math.PI/2; m.position.y=0.03; g.add(m);
 }
+function taperBox(w,h,d,sx,sz,shiftZ){
+  const g=new THREE.BoxGeometry(w,h,d);
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    if(p.getY(i)>0){ p.setX(i,p.getX(i)*sx); p.setZ(i,p.getZ(i)*sz+shiftZ); }
+  }
+  p.needsUpdate=true; g.computeVertexNormals();
+  return g;
+}
 function makeSedan(color){
   const g=new THREE.Group(); const wheels=[];
-  const paint=new THREE.MeshStandardMaterial({color,roughness:0.28,metalness:0.55});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(1.86,0.6,4.32),paint);
-  body.position.y=0.74; body.castShadow=true; g.add(body);
-  const skirt=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.3,4.2),new THREE.MeshStandardMaterial({color:0x1a1a1c,roughness:0.9}));
+  const paint=new THREE.MeshStandardMaterial({color,roughness:0.22,metalness:0.6});
+  const trim=new THREE.MeshStandardMaterial({color:0x17181b,roughness:0.7,metalness:0.3});
+  const body=new THREE.Mesh(taperBox(1.88,0.52,4.36,0.985,0.99,0),paint);
+  body.position.y=0.76; body.castShadow=true; g.add(body);
+  const skirt=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.34,4.24),trim);
   skirt.position.y=0.44; g.add(skirt);
-  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.78,0.16,1.3),paint);
-  hood.position.set(0,1.02,1.4); g.add(hood);
-  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.6,2.25),glassMat);
-  cabin.position.set(0,1.3,-0.2); g.add(cabin);
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.62,0.1,1.85),paint);
-  roof.position.set(0,1.6,-0.25); roof.castShadow=true; g.add(roof);
+  const bonnet=new THREE.Mesh(taperBox(1.8,0.14,1.35,0.95,0.92,0),paint);
+  bonnet.position.set(0,1.03,1.42); g.add(bonnet);
+  const boot=new THREE.Mesh(taperBox(1.8,0.12,1.0,0.95,0.95,0),paint);
+  boot.position.set(0,1.02,-1.62); g.add(boot);
+  const cabin=new THREE.Mesh(taperBox(1.76,0.64,2.4,0.82,0.74,-0.1),glassMat);
+  cabin.position.set(0,1.3,-0.18); g.add(cabin);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.44,0.09,1.72),paint);
+  roof.position.set(0,1.63,-0.28); roof.castShadow=true; g.add(roof);
+  const pillarF=new THREE.Mesh(new THREE.BoxGeometry(1.46,0.08,0.1),paint);
+  pillarF.position.set(0,1.6,0.66); g.add(pillarF);
+  const pillarB=new THREE.Mesh(new THREE.BoxGeometry(1.42,0.08,0.1),paint);
+  pillarB.position.set(0,1.6,-1.2); g.add(pillarB);
+  for(const sx of [-1,1]){
+    const mirror=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.1,0.12),trim);
+    mirror.position.set(sx*0.98,1.2,0.62); g.add(mirror);
+    const handle=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.05,0.06),chromeMat);
+    handle.position.set(sx*0.95,1.02,-0.1); g.add(handle);
+  }
+  const grille=new THREE.Mesh(new THREE.BoxGeometry(1.16,0.2,0.08),trim);
+  grille.position.set(0,0.86,2.19); g.add(grille);
+  const chromeBar=new THREE.Mesh(new THREE.BoxGeometry(1.18,0.04,0.09),chromeMat);
+  chromeBar.position.set(0,0.9,2.2); g.add(chromeBar);
+  const bumperF=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.2,0.22),trim);
+  bumperF.position.set(0,0.6,2.18); g.add(bumperF);
+  const bumperB=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.2,0.22),trim);
+  bumperB.position.set(0,0.6,-2.2); g.add(bumperB);
   addWheel(g,-0.94,1.35,0.35,0.24,wheels); addWheel(g,0.94,1.35,0.35,0.24,wheels);
   addWheel(g,-0.94,-1.35,0.35,0.24,wheels); addWheel(g,0.94,-1.35,0.35,0.24,wheels);
-  for(const x of [-0.62,0.62]){
-    const h=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.16,0.1),headMat); h.position.set(x,0.82,2.17); g.add(h);
-    const t=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.14,0.1),tailMat); t.position.set(x,0.86,-2.17); g.add(t);
+  for(const x of [-0.6,0.6]){
+    const h=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.14,0.08),headMat); h.position.set(x,0.92,2.2); g.add(h);
   }
-  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.14,0.04),new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.6}));
-  plate.position.set(0,0.6,2.18); g.add(plate);
+  const tailBar=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.1,0.06),tailMat);
+  tailBar.position.set(0,0.92,-2.22); g.add(tailBar);
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.52,0.15,0.04),new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.6}));
+  plate.position.set(0,0.62,2.23); g.add(plate);
   shadowBlob(g,2.2,4.6);
   return {group:g,wheels,type:'sedan',len:4.4,wid:1.9};
 }
@@ -866,6 +1035,14 @@ function makeMicrobus(){
   roof.position.y=1.78; g.add(roof);
   const rack=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.12,2.6),new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:0.7}));
   rack.position.set(0,1.9,-0.2); g.add(rack);
+  const shield=new THREE.Mesh(new THREE.BoxGeometry(1.84,0.62,0.08),glassMat);
+  shield.position.set(0,1.5,2.44); shield.rotation.x=-0.14; g.add(shield);
+  const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.06,0.22,0.2),new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:0.8}));
+  bumper.position.set(0,0.58,2.5); g.add(bumper);
+  for(let i=0;i<4;i++){
+    const div=new THREE.Mesh(new THREE.BoxGeometry(2.06,0.62,0.05),white);
+    div.position.set(0,1.5,0.2+i*0.95); g.add(div);
+  }
   addWheel(g,-0.96,1.55,0.42,0.26,wheels); addWheel(g,0.96,1.55,0.42,0.26,wheels);
   addWheel(g,-0.96,-1.5,0.42,0.26,wheels); addWheel(g,0.96,-1.5,0.42,0.26,wheels);
   for(const x of [-0.68,0.68]){
@@ -917,6 +1094,9 @@ addVehicle(makeMicrobus(), 20, -6.4, -Math.PI/2, {parked:true,maxSpeed:18});
 addVehicle(makeSedan(0xdedede), 44, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
 addVehicle(makeTuktuk(), -34, -6.5, -Math.PI/2, {parked:true,maxSpeed:13});
 addVehicle(makeSedan(0x2b2f36), -56, 6.4, Math.PI/2, {parked:true,maxSpeed:24});
+addVehicle(makeSedan(0x1f6f4a), -14, 6.5, Math.PI/2, {parked:true,maxSpeed:24});
+addVehicle(makeSedan(0x8a8f96), 62, -6.4, -Math.PI/2, {parked:true,maxSpeed:24});
+addVehicle(makeSedan(0xdedede), -90, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
 
 const traffic=[];
 (function(){
@@ -1204,6 +1384,8 @@ const camPos=new THREE.Vector3();
 const camLook=new THREE.Vector3();
 let camInit=false;
 function updateCamera(dt,tx,ty,tz,dist){
+  const inShop=(tx>SHOP.x0-1 && tx<SHOP.x1+1 && tz>SHOP.z0-1 && tz<SHOP.z1+1);
+  if(inShop){ dist=Math.min(dist,3.6); state.camPitch=Math.max(state.camPitch,0.34); }
   const cp=Math.cos(state.camPitch), sp=Math.sin(state.camPitch);
   let d=dist;
   let dx=Math.sin(state.camYaw)*cp, dz=Math.cos(state.camYaw)*cp;
