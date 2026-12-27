@@ -494,7 +494,7 @@ function mosque(x,z,scale){
   world.add(g);
   return g;
 }
-mosque(-26,34,1.0);
+mosque(-72,25,1.05);
 mosque(96,-36,1.15);
 
 /* pyramids on the horizon */
