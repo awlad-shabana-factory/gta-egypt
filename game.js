@@ -470,6 +470,33 @@ function cafe(x,z){
 }
 cafe(-8,11.9); cafe(44,11.9);
 
+
+/* mosques with minarets on the skyline */
+function mosque(x,z,scale){
+  const g=new THREE.Group();
+  const stone=new THREE.MeshStandardMaterial({color:0xd8cdb4,roughness:0.9});
+  const green=new THREE.MeshStandardMaterial({color:0x2f6b52,roughness:0.6,metalness:0.2});
+  const base=new THREE.Mesh(new THREE.BoxGeometry(16*scale,10*scale,12*scale),stone);
+  base.position.y=5*scale; base.castShadow=true; g.add(base);
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(6*scale,18,12,0,Math.PI*2,0,Math.PI*0.5),green);
+  dome.position.y=10*scale; dome.castShadow=true; g.add(dome);
+  const drum=new THREE.Mesh(new THREE.CylinderGeometry(6*scale,6*scale,1.6*scale,18),stone);
+  drum.position.y=10*scale; g.add(drum);
+  for(const dx of [-8*scale,8*scale]){
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(1.1*scale,1.3*scale,20*scale,10),stone);
+    t.position.set(dx,10*scale,0); t.castShadow=true; g.add(t);
+    const balc=new THREE.Mesh(new THREE.CylinderGeometry(1.7*scale,1.7*scale,0.6*scale,10),stone);
+    balc.position.set(dx,15*scale,0); g.add(balc);
+    const cap=new THREE.Mesh(new THREE.ConeGeometry(1.3*scale,3.2*scale,10),green);
+    cap.position.set(dx,21.5*scale,0); cap.castShadow=true; g.add(cap);
+  }
+  g.position.set(x,0,z);
+  world.add(g);
+  return g;
+}
+mosque(-26,34,1.0);
+mosque(96,-36,1.15);
+
 /* pyramids on the horizon */
 (function pyramids(){
   const stone=new THREE.MeshStandardMaterial({color:0xd9b98a,roughness:0.95,flatShading:true});
