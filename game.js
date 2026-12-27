@@ -720,8 +720,8 @@ world.add(shopGroup);
   }
 
   // interior: logo on back wall
-  const logo=new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.4),new THREE.MeshBasicMaterial({map:logoTexture(),transparent:true}));
-  logo.position.set(cx,2.5,Z1-0.5); logo.rotation.y=Math.PI; shopGroup.add(logo);
+  const logo=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.9),new THREE.MeshBasicMaterial({map:logoTexture(),transparent:true}));
+  logo.position.set(cx,3.35,Z1-0.5); logo.rotation.y=Math.PI; shopGroup.add(logo);
 
   // shelves with products
   for(let row=0;row<3;row++){
@@ -747,9 +747,9 @@ world.add(shopGroup);
     sweets.position.set(X0+1.7+i*0.66,1.29,cz-2.2); shopGroup.add(sweets);
   }
   // interior light
-  const pl=new THREE.PointLight(0xffdca8,26,22,2);
+  const pl=new THREE.PointLight(0xffdca8,13,20,2);
   pl.position.set(cx,3.9,cz); shopGroup.add(pl);
-  const panel=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.08,1.6),new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xfff0cc,emissiveIntensity:1.4}));
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.08,1.6),new THREE.MeshStandardMaterial({color:0xfff6e0,emissive:0xfff0cc,emissiveIntensity:0.9}));
   panel.position.set(cx,4.18,cz); shopGroup.add(panel);
 
   // shopkeeper
@@ -1091,6 +1091,7 @@ function toggleVehicle(){
     if(!v) return;
     state.driving=v;
     player.mesh.visible=false;
+    if(state.camDist<7.6) state.camDist=8.6;
     $('bCar').textContent='انزل';
     $('speedo').style.display='flex';
   }
