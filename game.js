@@ -1810,15 +1810,15 @@ function setTimeOfDay(h){
   sun.position.set(sunDir.x*160, Math.max(sunDir.y,0.05)*160, sunDir.z*160);
   sun.intensity=Math.pow(clamp(elev,0,1),0.55)*3.4;
   sun.color.setRGB(1, lerp(0.72,0.96,clamp(elev,0,1)), lerp(0.45,0.88,clamp(elev,0,1)));
-  hemi.intensity=0.95+clamp(elev,0,1)*0.85;
+  hemi.intensity=1.08+clamp(elev,0,1)*0.85;
   if(envNight&&envDay){
     const want=(elev<0.03)?envNight:envDay;
     if(scene.environment!==want) scene.environment=want;
   }
   hemi.color.setHSL(0.58,0.5,lerp(0.25,0.75,clamp(elev,0,1)));
   hemi.groundColor.setHSL(0.09,0.35,lerp(0.12,0.55,clamp(elev,0,1)));
-  ambient.intensity=clamp(-elev,0,1)*0.85+0.42;
-  ambient.color.setHSL(0.58,lerp(0.55,0.10,clamp(elev,0,1)),lerp(0.22,0.74,clamp(elev,0,1)));
+  ambient.intensity=clamp(-elev,0,1)*0.95+0.50;
+  ambient.color.setHSL(0.58,lerp(0.55,0.10,clamp(elev,0,1)),lerp(0.26,0.74,clamp(elev,0,1)));
   nightF=clamp((0.12-elev)/0.22,0,1);
   for(const m of facadeMats) m.emissiveIntensity=nightF*1.15;
   darkGlassMat.emissiveIntensity=0.42+nightF*1.9;
@@ -2035,6 +2035,13 @@ function updateTraffic(dt){
       if(o===v||o.lane!==v.lane||o.dir!==v.dir) continue;
       const ahead=(o.obj.position.x-v.obj.position.x)*v.dir;
       if(ahead>0&&ahead<15) target=Math.min(target,Math.max(0,(ahead-7)*1.3));
+    }
+    // brake for parked cars, police and the player's car sitting in this lane
+    for(const o of vehicles){
+      if(o===v) continue;
+      if(Math.abs(o.obj.position.z-v.obj.position.z)>1.7) continue;
+      const ahead=(o.obj.position.x-v.obj.position.x)*v.dir;
+      if(ahead>0&&ahead<13) target=Math.min(target,Math.max(0,(ahead-5.5)*1.2));
     }
     v.speed+=(target-v.speed)*Math.min(1,dt*1.6);
     v.obj.position.x+=v.speed*v.dir*dt;
