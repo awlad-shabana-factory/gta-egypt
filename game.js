@@ -1710,6 +1710,20 @@ const Sound={
     g.gain.setValueAtTime(0.12,t+0.28);
     g.gain.linearRampToValueAtTime(0,t+0.42);
   },
+  angryHorn(){
+    if(!this.ctx) return;
+    const t=this.ctx.currentTime;
+    const g=this.ctx.createGain(); g.gain.value=0; g.connect(this.master);
+    const f=this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=1400; f.connect(g);
+    [300,375].forEach(function(fr){
+      const o=this.ctx.createOscillator(); o.type='square'; o.frequency.value=fr;
+      o.connect(f); o.start(t); o.stop(t+0.62);
+    },this);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(0.075,t+0.03);
+    g.gain.setValueAtTime(0.075,t+0.46);
+    g.gain.linearRampToValueAtTime(0,t+0.62);
+  },
   distantHorn(){
     if(!this.ctx) return;
     const t=this.ctx.currentTime;
@@ -2091,6 +2105,10 @@ const AR_LINES=[
   'إيدك بعيد يا ابن الحلال!','شوف بتركب فين يا بيه','الله يكرمك بعد الشر عنك',
   'الشرطة جاية يا جدع!','خلي بالك من نفسك','ده شارعنا يا معلم'
 ];
+const RAM_LINES=[
+  'إنت مش شايف يا بيه؟!','بتهزر ولا إيه؟','العربية دي بتاعة الشغل!',
+  'انزل شوف عملت إيه','الله يسامحك يا معلم','أنا هروح القسم!'
+];
 const CHAT_LINES=[
   'إزيك يا باشا','الجو حلو النهاردة','شاي يا معلم؟','الله يكرمك',
   'خد بالك من العربية','أولاد شبانة أحلى حلويات','الشارع زحمة النهاردة',
@@ -2225,6 +2243,9 @@ function checkCrime(dt){
       const d=Math.hypot(o.obj.position.x-v.obj.position.x, o.obj.position.z-v.obj.position.z);
       if(d<2.6 && Math.abs(v.speed)>9 && (o.cool||0)<=0){
         o.cool=12;
+        o.speed=0;
+        bubble(o.obj.position.x,2.35,o.obj.position.z,pick(RAM_LINES));
+        Sound.init(); Sound.angryHorn();
         addStar(1);
         break;
       }
