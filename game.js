@@ -362,12 +362,12 @@ const FACADES=[
 ];
 const PHOTO_FACADES=[
   ['concrete_tile_facade',0xd8c9b2],
-  ['painted_plaster_wall',0xd9c3a6],
+  ['concrete_tile_facade',0xd9c3a6],
   ['concrete_tile_facade',0xe6d6bd],
   ['concrete_tile_facade',0xdcc7a6],
   ['concrete_tile_facade',0xcbb9a2],
-  ['painted_plaster_wall',0xc2cfc9],
-  ['painted_plaster_wall',0xe9d9b8]
+  ['concrete_tile_facade',0xc2cfc9],
+  ['concrete_tile_facade',0xe9d9b8]
 ];
 const facadeMats=PHOTO_FACADES.map(function(f,i){
   const pm=photoMat(f[0],1,1,f[1],0.92,0.02);
@@ -636,7 +636,7 @@ const SHOP={x0:19,x1:34,z0:13,z1:26,h:9};
         if(Math.random()<0.5){
           const bw=rnd(10,20), bh=rnd(16,38);
           const bz = side>0 ? cz+d/2+8+bw/2 : cz-d/2-8-bw/2;
-          const b=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,bw),facadeMats[rndi(0,FACADES.length-1)]);
+          const b=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,bw),facadeMats[bh>=22?2:rndi(0,FACADES.length-1)]);
           b.position.set(cx+rnd(-6,6),bh/2,bz); b.castShadow=true; world.add(b);
         }
       }
@@ -898,7 +898,7 @@ function pyramidMesh(base,height){
   }
   for(let i=0;i<26;i++){
     const w=rnd(14,34), h=rnd(12,40);
-    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,w*0.8),facadeMats[rndi(0,FACADES.length-1)]);
+    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,w*0.8),facadeMats[h>=22?2:rndi(0,FACADES.length-1)]);
     b.position.set(rnd(330,520),h/2,rnd(-260,220));
     world.add(b);
   }
@@ -1101,7 +1101,7 @@ world.add(shopGroup);
   (function(){
     const g2=new THREE.BoxGeometry(W,H-4.5,D);
     scaleBoxUV(g2,W,H-4.5,D);
-    const m2=new THREE.Mesh(g2,new THREE.MeshStandardMaterial({map:FACADES[2].map,emissiveMap:FACADES[2].emi,emissive:0xffffff,emissiveIntensity:0,roughness:0.92,metalness:0.02}));
+    const m2=new THREE.Mesh(g2,facadeMats[2]);
     m2.position.set(cx,4.5+(H-4.5)/2,cz);
     m2.castShadow=true; m2.receiveShadow=true;
     shopGroup.add(m2);
