@@ -170,13 +170,34 @@ function updatePlayerAnim(ch,dt,speed){
 /* ================= photographic textures (Poly Haven, CC0) ================= */
 const texLoader=new THREE.TextureLoader();
 const PHOTO={};
+function brightenIfDark(tex){
+  const img=tex&&tex.image;
+  if(!img||!img.width) return tex;
+  const W=img.width, H=img.height;
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  const g=c.getContext('2d'); g.drawImage(img,0,0,W,H);
+  const id=g.getImageData(0,0,W,H), d=id.data;
+  let sum=0;
+  for(let i=0;i<d.length;i+=4) sum+=d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114;
+  const avg=sum/(d.length/4);
+  if(avg>=95) return tex;
+  const gain=Math.min(3.6,150/Math.max(avg,10));
+  for(let i=0;i<d.length;i+=4){
+    d[i]=Math.min(255,d[i]*gain); d[i+1]=Math.min(255,d[i+1]*gain); d[i+2]=Math.min(255,d[i+2]*gain);
+  }
+  g.putImageData(id,0,0);
+  const nt=new THREE.CanvasTexture(c);
+  nt.wrapS=nt.wrapT=THREE.RepeatWrapping; nt.colorSpace=THREE.SRGBColorSpace;
+  return nt;
+}
 async function loadPhotoSet(id){
   async function one(suffix){
     try{ return await texLoader.loadAsync('assets/tex/'+id+'_'+suffix+'.jpg'); }
     catch(e){ return null; }
   }
-  const d=await one('diff');
-  if(!d) return;
+  const d0=await one('diff');
+  if(!d0) return;
+  const d=brightenIfDark(d0);
   const n=await one('nor');
   const r=await one('rough');
   PHOTO[id]={d:d,n:n,r:r};
