@@ -2186,10 +2186,12 @@ if(elShop){
 }
 
 function updatePhase2(dt){
-  checkCrime(dt);
-  updatePolice(dt);
-  updateJob();
-  updateShopUI();
+  try{
+    checkCrime(dt);
+    updatePolice(dt);
+    updateJob();
+    updateShopUI();
+  }catch(e){ fatal('P2: '+(e&&e.message||e)); }
   hudTick+=dt;
   if(hudTick>0.25){ hudTick=0; updateHUD(); }
 }
@@ -2201,6 +2203,7 @@ function tick(dt){
   state.t+=dt;
   state.time=(state.time+dt*(24/620))%24;
   setTimeOfDay(state.time);
+  updateHUD();
 
   if(state.playing){
     if(state.driving) updateDriving(dt); else updatePlayer(dt);
