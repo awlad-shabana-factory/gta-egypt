@@ -2214,21 +2214,45 @@ const jobMarker=new THREE.Mesh(new THREE.CylinderGeometry(2.0,2.0,0.35,22),
 jobMarker.position.y=0.2; jobMarker.visible=false; scene.add(jobMarker);
 function startJob(){
   if(state.job){ showZone('عندك توصيلة شغالة — كمّلها الأول'); return; }
-  state.job={x:rnd(-150,150), z:(Math.random()<0.5?6.2:-6.2), pay:rndi(180,320)};
+  state.job={kind:'delivery',x:rnd(-150,150), z:(Math.random()<0.5?6.2:-6.2), pay:rndi(180,320)};
+  jobMarker.material.color.setHex(0xffcc33);
   jobMarker.position.set(state.job.x,0.2,state.job.z);
   jobMarker.visible=true;
   showZone('توصيلة جديدة — روح العلامة الصفرا بالعربية');
+}
+function startTaxi(){
+  if(state.job){ showZone('عندك شغل شغال — كمّله الأول'); return; }
+  state.job={kind:'taxi',stage:0,x:rnd(-150,150), z:(Math.random()<0.5?6.2:-6.2), pay:rndi(240,420)};
+  jobMarker.material.color.setHex(0x38c6ff);
+  jobMarker.position.set(state.job.x,0.2,state.job.z);
+  jobMarker.visible=true;
+  showZone('راكب مستنيك — روح العلامة الزرقا بالعربية');
 }
 function updateJob(){
   if(!state.job) return;
   jobMarker.rotation.y+=0.02;
   const d=Math.hypot(player.pos.x-state.job.x, player.pos.z-state.job.z);
   if(d<4.5 && state.driving){
+    if(state.job.kind==='taxi' && state.job.stage===0){
+      state.job.stage=1;
+      const nx=rnd(-150,150), nz=(Math.random()<0.5?6.2:-6.2);
+      state.job.x=nx; state.job.z=nz;
+      jobMarker.position.set(nx,0.2,nz);
+      bubble(player.pos.x,2.6,player.pos.z,'ودّيني هناك لو سمحت');
+      showZone('الراكب ركب — ودّيه العلامة الزرقا التانية');
+      return;
+    }
     state.money+=state.job.pay;
     updateHUD();
-    showZone('وصلت التوصيلة +'+state.job.pay+' ج.م');
+    if(state.job.kind==='taxi'){
+      showZone('خلصت المشوار +'+state.job.pay+' ج.م');
+      bubble(player.pos.x,2.6,player.pos.z,'تسلم إيدك يا أسطى');
+    } else {
+      showZone('وصلت التوصيلة +'+state.job.pay+' ج.م');
+    }
     state.job=null;
     jobMarker.visible=false;
+    jobMarker.material.color.setHex(0xffcc33);
   }
 }
 
@@ -2270,6 +2294,7 @@ if(elShop){
     if(act==='clothes') buyClothes();
     else if(act==='car') buyCar();
     else if(act==='job') startJob();
+    else if(act==='taxi') startTaxi();
   });
 }
 
