@@ -197,7 +197,8 @@ async function loadPhotoSet(id){
   }
   const d0=await one('diff');
   if(!d0) return;
-  const d=brightenIfDark(d0);
+  const WALLS=['concrete_tile_facade','painted_plaster_wall','beige_wall_001','brick_wall_001'];
+  const d=(WALLS.indexOf(id)>=0)?brightenIfDark(d0):d0;
   const n=await one('nor');
   const r=await one('rough');
   PHOTO[id]={d:d,n:n,r:r};
