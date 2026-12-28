@@ -1729,6 +1729,11 @@ function toggleVehicle(){
     const v=nearestVehicle();
     if(!v) return;
     state.driving=v;
+    if(v.parked && !v.mine && !v.stolen){
+      v.stolen=true;
+      addStar(1);
+      bubble(player.pos.x,2.3,player.pos.z,'العربية دي مش بتاعتك!');
+    }
     player.mesh.visible=false;
     if(state.camDist<7.6) state.camDist=8.6;
     $('bCar').textContent='انزل';
@@ -1991,6 +1996,45 @@ function updatePeds(dt){
 }
 
 /* ================= PHASE 2: wanted stars, police, economy ================= */
+const bubbles=[];
+function bubble(x,y,z,text){
+  const W=512,H=160,c=cv(W,H),g=c.getContext('2d');
+  g.clearRect(0,0,W,H);
+  const r=34;
+  g.fillStyle='rgba(12,14,20,0.92)';
+  g.beginPath();
+  g.moveTo(r,8); g.lineTo(W-r,8); g.quadraticCurveTo(W-8,8,W-8,8+r);
+  g.lineTo(W-8,H-46); g.quadraticCurveTo(W-8,H-14,W-r-14,H-14);
+  g.lineTo(W/2+18,H-14); g.lineTo(W/2,H-2); g.lineTo(W/2-18,H-14);
+  g.lineTo(r+14,H-14); g.quadraticCurveTo(8,H-14,8,H-46);
+  g.lineTo(8,8+r); g.quadraticCurveTo(8,8,r,8); g.closePath(); g.fill();
+  g.strokeStyle='rgba(255,215,94,0.85)'; g.lineWidth=5; g.stroke();
+  g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='700 52px Cairo, Tahoma, sans-serif';
+  g.fillText(text,W/2,H/2-12);
+  const t2=new THREE.CanvasTexture(c);
+  t2.colorSpace=THREE.SRGBColorSpace;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t2,transparent:true,depthWrite:false,depthTest:false}));
+  sp.scale.set(3.4,1.06,1);
+  sp.position.set(x,y,z);
+  sp.renderOrder=999;
+  scene.add(sp);
+  bubbles.push({sp:sp,life:2.8});
+}
+function updateBubbles(dt){
+  for(let i=bubbles.length-1;i>=0;i--){
+    const b=bubbles[i];
+    b.life-=dt;
+    b.sp.position.y+=dt*0.35;
+    b.sp.material.opacity=Math.min(1,b.life/0.7);
+    if(b.life<=0){
+      scene.remove(b.sp);
+      if(b.sp.material.map) b.sp.material.map.dispose();
+      b.sp.material.dispose();
+      bubbles.splice(i,1);
+    }
+  }
+}
 const elStars=$('stars'), elMoney=$('money'), elHp=$('hpbar'), elShop=$('shop');
 const AR_LINES=[
   'إيدك بعيد يا ابن الحلال!','شوف بتركب فين يا بيه','الله يكرمك بعد الشر عنك',
@@ -2051,6 +2095,7 @@ function clearPolice(){
 }
 function busted(){
   state.stars=0; clearPolice();
+  if(typeof clearFootCops==='function') clearFootCops();
   state.money=Math.max(0,state.money-500);
   state.hp=100;
   if(state.driving){
@@ -2102,7 +2147,7 @@ function checkCrime(dt){
       if(d<2.3){
         o.cool=9;
         o.p.group.position.x+=rnd(-3.5,3.5);
-        showZone(pick(AR_LINES));
+        bubble(o.p.group.position.x,2.25,o.p.group.position.z,pick(AR_LINES));
         addStar(1);
         state.money=Math.max(0,state.money-40);
         updateHUD();
@@ -2166,7 +2211,8 @@ function buyCar(){
   state.money-=5000;
   updateHUD();
   const m=gltfVehicle('carB',4.6,'sedan',{tint:0x1e5aa8})||makeSedanProc(0x1e5aa8);
-  addVehicle(m, player.pos.x+4, player.pos.z, Math.PI/2, {parked:true,maxSpeed:30});
+  const nv=addVehicle(m, player.pos.x+4, player.pos.z, Math.PI/2, {parked:true,maxSpeed:30});
+  nv.mine=true;
   state.owned=true;
   showZone('مبروك! العربية بقت بتاعتك');
 }
@@ -2185,10 +2231,51 @@ if(elShop){
   });
 }
 
+const footCops=[];
+function spawnFootCop(){
+  if(!G.ped) return;
+  const ch=buildCharacter(G.ped,{height:1.8});
+  recolorCharacter(ch.group,{shirt:0x1b2f6b,pants:0x14161c,skin:0xc98a5b,hair:0x141010,shoe:0x101010});
+  const ang=rnd(0,6.283), d=rnd(22,34);
+  ch.group.position.set(clamp(player.pos.x+Math.cos(ang)*d,-190,190),0,
+                        clamp(player.pos.z+Math.sin(ang)*d,-190,190));
+  scene.add(ch.group);
+  footCops.push({ch:ch, speed:0});
+}
+function clearFootCops(){
+  for(const f of footCops){ scene.remove(f.ch.group); }
+  footCops.length=0;
+}
+function updateFootCops(dt){
+  if(state.stars<2){ if(footCops.length) clearFootCops(); return; }
+  const want=Math.min(2,state.stars-1);
+  while(footCops.length<want) spawnFootCop();
+  for(const f of footCops){
+    const p2=f.ch.group.position;
+    const dx=player.pos.x-p2.x, dz=player.pos.z-p2.z;
+    const d=Math.hypot(dx,dz)||1;
+    if(d>1.4){
+      f.speed=lerp(f.speed,3.6,Math.min(1,dt*3));
+      p2.x+=dx/d*f.speed*dt;
+      p2.z+=dz/d*f.speed*dt;
+      f.ch.group.rotation.y=Math.atan2(dx,dz);
+      playAct(f.ch,'run');
+    } else {
+      f.speed=0;
+      playAct(f.ch,'idle');
+      busted();
+      return;
+    }
+    f.ch.mixer.update(dt);
+  }
+}
+
 function updatePhase2(dt){
   try{
     checkCrime(dt);
     updatePolice(dt);
+    updateFootCops(dt);
+    updateBubbles(dt);
     updateJob();
     updateShopUI();
   }catch(e){ fatal('P2: '+(e&&e.message||e)); }
