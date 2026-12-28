@@ -1936,6 +1936,17 @@ let zoneTimer=0;
 function showZone(text){
   elZone.textContent=text; elZone.style.opacity='1'; zoneTimer=3.2;
 }
+let flashEl=null, flashTO=0;
+function flashRed(a){
+  if(!flashEl){
+    flashEl=document.createElement('div');
+    flashEl.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:60;opacity:0;transition:opacity .3s ease-out;background:radial-gradient(ellipse at center, rgba(255,40,40,0) 42%, rgba(180,0,0,0.85) 100%)';
+    document.body.appendChild(flashEl);
+  }
+  flashEl.style.opacity=a;
+  clearTimeout(flashTO);
+  flashTO=setTimeout(function(){ flashEl.style.opacity=0; },280);
+}
 
 /* ================= update ================= */
 const tmpV=new THREE.Vector3();
@@ -2105,6 +2116,7 @@ const AR_LINES=[
   'إيدك بعيد يا ابن الحلال!','شوف بتركب فين يا بيه','الله يكرمك بعد الشر عنك',
   'الشرطة جاية يا جدع!','خلي بالك من نفسك','ده شارعنا يا معلم'
 ];
+const COP_RAM_LINES=['قف مكانك!','نزّل نفسك يا بيه!','آخر تحذير!','إنت هتقف غصب عنك'];
 const RAM_LINES=[
   'إنت مش شايف يا بيه؟!','بتهزر ولا إيه؟','العربية دي بتاعة الشغل!',
   'انزل شوف عملت إيه','الله يسامحك يا معلم','أنا هروح القسم!'
@@ -2176,6 +2188,7 @@ function clearPolice(){
   police.length=0;
 }
 function busted(){
+  flashRed(1);
   state.stars=0; clearPolice();
   if(typeof clearFootCops==='function') clearFootCops();
   state.money=Math.max(0,state.money-500);
@@ -2201,7 +2214,8 @@ function updatePolice(dt){
     while(diff>Math.PI) diff-=6.2832;
     while(diff<-Math.PI) diff+=6.2832;
     p2.heading+=clamp(diff,-1,1)*Math.min(1,dt*2.4);
-    p2.speed=lerp(p2.speed, d>7?26:5, Math.min(1,dt*2));
+    const chasing=(state.driving&&d<24)?1:0;
+    p2.speed=lerp(p2.speed, d>(chasing?3.6:7)?(chasing?33:26):5, Math.min(1,dt*2));
     const nx=p2.obj.position.x+Math.sin(p2.heading)*p2.speed*dt;
     const nz=p2.obj.position.z+Math.cos(p2.heading)*p2.speed*dt;
     if(!hits(nx,nz,1.1)){
@@ -2213,7 +2227,28 @@ function updatePolice(dt){
     const blue=Math.sin(p2.phase)>0;
     if(p2.bar){ p2.bar.material.emissive.setHex(blue?0x2b6bff:0xff2222); p2.bar.material.emissiveIntensity=3.6; }
     if(p2.barLight) p2.barLight.color.setHex(blue?0x2b6bff:0xff2222);
-    if(d<3.4 && (!state.driving || Math.abs(state.driving.speed)<5)){ busted(); return; }
+    // cop rams the player's car
+    if(p2.ramCool===undefined) p2.ramCool=0;
+    if(p2.ramCool>0) p2.ramCool-=dt;
+    if(state.driving){
+      const pv=state.driving;
+      const d2=Math.hypot(pv.obj.position.x-p2.obj.position.x, pv.obj.position.z-p2.obj.position.z);
+      if(d2<3.9 && p2.ramCool<=0){
+        p2.ramCool=1.8;
+        pv.speed*=0.42;
+        pv.heading+=(Math.random()<0.5?-1:1)*0.13;
+        pv.obj.position.x+=Math.sin(p2.heading)*0.9;
+        pv.obj.position.z+=Math.cos(p2.heading)*0.9;
+        state.hp=Math.max(0,state.hp-9);
+        updateHUD();
+        flashRed(0.6);
+        bubble(pv.obj.position.x,2.5,pv.obj.position.z,pick(COP_RAM_LINES));
+        p2.bustCool=1.6;
+        if(state.hp<=0){ busted(); return; }
+      }
+    }
+    if(p2.bustCool>0) p2.bustCool-=dt;
+    if(d<3.2 && p2.bustCool<=0 && (!state.driving || Math.abs(state.driving.speed)<2.5)){ busted(); return; }
   }
 }
 
