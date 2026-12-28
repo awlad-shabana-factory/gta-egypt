@@ -1577,7 +1577,8 @@ scene.add(player.mesh);
 /* ================= state & controls ================= */
 const state={
   playing:false, driving:null, time:13.85, camYaw:-Math.PI/2-0.18, camPitch:0.25, camDist:6.9,
-  joy:{x:0,y:0}, running:false, nearVehicle:null, money:7320, t:0
+  joy:{x:0,y:0}, running:false, nearVehicle:null, money:7320, t:0,
+  stars:0, hp:100, crimeTimer:0, job:null, clothes:0, owned:false
 };
 const keys={};
 window.addEventListener('keydown',function(e){
@@ -1989,6 +1990,210 @@ function updatePeds(dt){
   }
 }
 
+/* ================= PHASE 2: wanted stars, police, economy ================= */
+const elStars=$('stars'), elMoney=$('money'), elHp=$('hpbar'), elShop=$('shop');
+const AR_LINES=[
+  'إيدك بعيد يا ابن الحلال!','شوف بتركب فين يا بيه','الله يكرمك بعد الشر عنك',
+  'الشرطة جاية يا جدع!','خلي بالك من نفسك','ده شارعنا يا معلم'
+];
+let hudTick=0;
+function updateHUD(){
+  elMoney.innerHTML=state.money.toLocaleString('en-US')+' <span>ج.م</span>';
+  let s2='';
+  for(let i=0;i<5;i++) s2+=(i<state.stars?'★':'☆');
+  elStars.textContent=s2;
+  elStars.style.opacity=state.stars?'1':'0.35';
+  elStars.style.color=state.stars?'#ff5a5a':'#ffd34d';
+  if(elHp) elHp.style.width=Math.max(0,Math.min(100,state.hp))+'%';
+}
+updateHUD();
+
+function addStar(n){
+  if(n>0 && state.stars>=5) return;
+  state.stars=clamp(state.stars+n,0,5);
+  state.crimeTimer=26;
+  updateHUD();
+  if(n>0) showZone(state.stars>=4?'الشرطة في كل حتة!':'الشرطة بتدوّر عليك');
+}
+
+/* --- police --- */
+const police=[];
+function policeCar(){
+  const m=gltfVehicle('carA',4.6,'sedan',{tint:0xf2f2f0});
+  if(!m) return null;
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.15,0.32),
+    new THREE.MeshStandardMaterial({color:0x151515,emissive:0x2b6bff,emissiveIntensity:2.2}));
+  bar.position.set(0,1.98,-0.12); m.group.add(bar);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.18,3.6),
+    new THREE.MeshStandardMaterial({color:0x1b1b1b,roughness:0.5,metalness:0.3}));
+  stripe.position.set(0,0.72,0); m.group.add(stripe);
+  return {model:m,bar:bar};
+}
+function spawnPolice(){
+  while(police.length<Math.min(3,state.stars)){
+    const pc=policeCar();
+    if(!pc) break;
+    const ang=rnd(0,6.283), d=rnd(34,52);
+    const px=clamp(player.pos.x+Math.cos(ang)*d,-190,190);
+    const pz=clamp(player.pos.z+Math.sin(ang)*d,-190,190);
+    const v=addVehicle(pc.model,px,pz,0,{ai:true,maxSpeed:34});
+    v.police=true; v.bar=pc.bar; v.phase=rnd(0,6);
+    police.push(v);
+  }
+}
+function clearPolice(){
+  for(const p2 of police){
+    world.remove(p2.obj);
+    const i=vehicles.indexOf(p2);
+    if(i>=0) vehicles.splice(i,1);
+  }
+  police.length=0;
+}
+function busted(){
+  state.stars=0; clearPolice();
+  state.money=Math.max(0,state.money-500);
+  state.hp=100;
+  if(state.driving){
+    state.driving.speed=0; state.driving=null;
+    player.mesh.visible=true;
+    $('bCar').textContent='اركب';
+    $('speedo').style.display='none';
+  }
+  player.pos.set(13,0,7.6);
+  showZone('اتقبض عليك — غرامة ٥٠٠ ج.م');
+  updateHUD();
+}
+function updatePolice(dt){
+  if(state.stars<=0){ if(police.length) clearPolice(); return; }
+  spawnPolice();
+  for(const p2 of police){
+    const dx=player.pos.x-p2.obj.position.x, dz=player.pos.z-p2.obj.position.z;
+    const d=Math.hypot(dx,dz);
+    const want=Math.atan2(dx,dz);
+    let diff=want-p2.heading;
+    while(diff>Math.PI) diff-=6.2832;
+    while(diff<-Math.PI) diff+=6.2832;
+    p2.heading+=clamp(diff,-1,1)*Math.min(1,dt*2.4);
+    p2.speed=lerp(p2.speed, d>7?26:5, Math.min(1,dt*2));
+    const nx=p2.obj.position.x+Math.sin(p2.heading)*p2.speed*dt;
+    const nz=p2.obj.position.z+Math.cos(p2.heading)*p2.speed*dt;
+    if(!hits(nx,nz,1.1)){
+      p2.obj.position.x=clamp(nx,-195,195);
+      p2.obj.position.z=clamp(nz,-195,195);
+    } else { p2.speed*=0.3; }
+    p2.obj.rotation.y=p2.heading;
+    p2.phase+=dt*9;
+    if(p2.bar) p2.bar.material.emissive.setHex(Math.sin(p2.phase)>0?0x2b6bff:0xff2222);
+    if(d<3.4 && (!state.driving || Math.abs(state.driving.speed)<5)){ busted(); return; }
+  }
+}
+
+/* --- crimes --- */
+function checkCrime(dt){
+  if(state.crimeTimer>0){
+    state.crimeTimer-=dt;
+    if(state.crimeTimer<=0 && state.stars>0){ state.stars--; updateHUD(); showZone('الشرطة بطلت تدوّر عليك'); }
+  }
+  if(state.driving && Math.abs(state.driving.speed)>6){
+    const v=state.driving;
+    for(const o of peds){
+      if(o.cool>0){ o.cool-=dt; continue; }
+      const d=Math.hypot(o.p.group.position.x-v.obj.position.x, o.p.group.position.z-v.obj.position.z);
+      if(d<2.3){
+        o.cool=9;
+        o.p.group.position.x+=rnd(-3.5,3.5);
+        showZone(pick(AR_LINES));
+        addStar(1);
+        state.money=Math.max(0,state.money-40);
+        updateHUD();
+        break;
+      }
+    }
+    for(const o of vehicles){
+      if(o===v||o.police) continue;
+      const d=Math.hypot(o.obj.position.x-v.obj.position.x, o.obj.position.z-v.obj.position.z);
+      if(d<2.6 && Math.abs(v.speed)>9 && (o.cool||0)<=0){
+        o.cool=12;
+        addStar(1);
+        break;
+      }
+    }
+  }
+}
+
+/* --- delivery job --- */
+const jobMarker=new THREE.Mesh(new THREE.CylinderGeometry(2.0,2.0,0.35,22),
+  new THREE.MeshBasicMaterial({color:0xffcc33,transparent:true,opacity:0.5}));
+jobMarker.position.y=0.2; jobMarker.visible=false; scene.add(jobMarker);
+function startJob(){
+  if(state.job){ showZone('عندك توصيلة شغالة — كمّلها الأول'); return; }
+  state.job={x:rnd(-150,150), z:(Math.random()<0.5?6.2:-6.2), pay:rndi(180,320)};
+  jobMarker.position.set(state.job.x,0.2,state.job.z);
+  jobMarker.visible=true;
+  showZone('توصيلة جديدة — روح العلامة الصفرا بالعربية');
+}
+function updateJob(){
+  if(!state.job) return;
+  jobMarker.rotation.y+=0.02;
+  const d=Math.hypot(player.pos.x-state.job.x, player.pos.z-state.job.z);
+  if(d<4.5 && state.driving){
+    state.money+=state.job.pay;
+    updateHUD();
+    showZone('وصلت التوصيلة +'+state.job.pay+' ج.م');
+    state.job=null;
+    jobMarker.visible=false;
+  }
+}
+
+/* --- shop --- */
+const CLOTHES=[
+  {shirt:0x1c1f26,pants:0x2b3d5c,name:'تيشيرت أسود وجينز'},
+  {shirt:0xf2f2f2,pants:0x22242a,name:'تيشيرت أبيض وجينز أسود'},
+  {shirt:0x8a1c1c,pants:0x2f2f33,name:'تيشيرت أحمر'},
+  {shirt:0x1f6f4a,pants:0x3b3b3b,name:'تيشيرت أخضر'}
+];
+function buyClothes(){
+  if(state.money<250){ showZone('معاكش فلوس كفاية'); return; }
+  state.money-=250;
+  state.clothes=(state.clothes+1)%CLOTHES.length;
+  const c=CLOTHES[state.clothes];
+  if(playerChar) recolorCharacter(playerChar.group,{shirt:c.shirt,pants:c.pants,skin:0xc98a5b,hair:0x141010,shoe:0xe8e8e8});
+  updateHUD();
+  showZone('لبست '+c.name+' — ٢٥٠ ج.م');
+}
+function buyCar(){
+  if(state.money<5000){ showZone('محتاج ٥٠٠٠ ج.م للعربية'); return; }
+  state.money-=5000;
+  updateHUD();
+  const m=gltfVehicle('carB',4.6,'sedan',{tint:0x1e5aa8})||makeSedanProc(0x1e5aa8);
+  addVehicle(m, player.pos.x+4, player.pos.z, Math.PI/2, {parked:true,maxSpeed:30});
+  state.owned=true;
+  showZone('مبروك! العربية بقت بتاعتك');
+}
+function updateShopUI(){
+  const inside=(player.pos.x>SHOP.x0+1.2 && player.pos.x<SHOP.x1-1.2 &&
+                player.pos.z>SHOP.z0+1.2 && player.pos.z<SHOP.z1-1.2 && !state.driving);
+  if(elShop) elShop.style.display=inside?'flex':'none';
+}
+if(elShop){
+  elShop.addEventListener('click',function(e){
+    const b=e.target.closest('button'); if(!b) return;
+    const act=b.getAttribute('data-act');
+    if(act==='clothes') buyClothes();
+    else if(act==='car') buyCar();
+    else if(act==='job') startJob();
+  });
+}
+
+function updatePhase2(dt){
+  checkCrime(dt);
+  updatePolice(dt);
+  updateJob();
+  updateShopUI();
+  hudTick+=dt;
+  if(hudTick>0.25){ hudTick=0; updateHUD(); }
+}
+
 /* ================= loop ================= */
 const clock=new THREE.Clock();
 let frameCount=0;
@@ -2001,6 +2206,7 @@ function tick(dt){
     if(state.driving) updateDriving(dt); else updatePlayer(dt);
     updateTraffic(dt);
     updatePeds(dt);
+    updatePhase2(dt);
     if(!state.driving) Sound.engine(0);
     if(Math.random()<dt*0.10) Sound.distantHorn();
   }
