@@ -1100,7 +1100,7 @@ world.add(shopGroup);
   (function(){
     const g2=new THREE.BoxGeometry(W,H-4.5,D);
     scaleBoxUV(g2,W,H-4.5,D);
-    const m2=new THREE.Mesh(g2,facadeMats[0]);
+    const m2=new THREE.Mesh(g2,new THREE.MeshStandardMaterial({map:FACADES[2].map,emissiveMap:FACADES[2].emi,emissive:0xffffff,emissiveIntensity:0,roughness:0.92,metalness:0.02}));
     m2.position.set(cx,4.5+(H-4.5)/2,cz);
     m2.castShadow=true; m2.receiveShadow=true;
     shopGroup.add(m2);
