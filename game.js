@@ -1515,6 +1515,10 @@ addVehicle(makeSedan(0xdedede), -90, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
 addVehicle(makeBus(), 96, 6.4, Math.PI/2, {parked:true,maxSpeed:16});
 addVehicle(makeTaxi(), 34, 6.6, Math.PI/2, {parked:true,maxSpeed:26});
 addVehicle(makeTaxi(), -48, -6.5, -Math.PI/2, {parked:true,maxSpeed:26});
+addVehicle(makeSedan(0x3a5f8a), 8, 6.4, Math.PI/2, {parked:true,maxSpeed:24});
+addVehicle(makeTuktuk(), 15, -6.6, -Math.PI/2, {parked:true,maxSpeed:13});
+addVehicle(makeSedan(0xd9d9d9), 52, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
+addVehicle(makeSedan(0x5c3b2e), -26, -6.4, -Math.PI/2, {parked:true,maxSpeed:24});
 
 const traffic=[];
 (function(){
@@ -1530,11 +1534,17 @@ const traffic=[];
     {make:function(){return makeSedan(0x8e44ad);},z:-4.5,dir:-1},
     {make:function(){return makeSedan(0xf0f0f0);},z:4.5,dir:1},
     {make:function(){return makeTuktuk();},z:-4.5,dir:-1},
-    {make:function(){return makeSedan(0x1f7a4d);},z:4.5,dir:1}
+    {make:function(){return makeSedan(0x1f7a4d);},z:4.5,dir:1},
+    {make:function(){return makeSedan(0xb03a2e);},z:4.5,dir:1},
+    {make:function(){return makeTuktuk();},z:4.5,dir:1},
+    {make:function(){return makeSedan(0x555b63);},z:-4.5,dir:-1},
+    {make:function(){return makeTaxi();},z:-4.5,dir:-1},
+    {make:function(){return makeMicrobus();},z:4.5,dir:1},
+    {make:function(){return makeSedan(0xe8e2d0);},z:-4.5,dir:-1}
   ];
   let i=0;
   for(const s of specs){
-    const x=-195+i*34+rnd(-7,7); i++;
+    const x=-195+i*22+rnd(-6,6); i++;
     const heading=s.dir>0?Math.PI/2:-Math.PI/2;
     const v=addVehicle(s.make(),x,s.z,heading,{ai:true,maxSpeed:rnd(9,15),lane:s.z});
     v.dir=s.dir; v.cruise=v.maxSpeed;
@@ -1545,7 +1555,7 @@ const traffic=[];
 const peds=[];
 (function(){
   const shirts=[0x2d6cb5,0xe0e0e0,0x8e44ad,0x2f9e6f,0xc0392b,0x34495e,0xd4a017,0x16a085];
-  for(let i=0;i<26;i++){
+  for(let i=0;i<42;i++){
     const side=i%2?1:-1;
     const p=makePerson({shirt:pick(shirts),pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),skin:pick([0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f])});
     const x=rnd(-170,170);
