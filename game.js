@@ -581,8 +581,8 @@ function shopFront(x,z,w,signIdx,awningIdx){
 
 /* real point lights for the nearest lamps (pool, recycled each frame) */
 
-for(let i=0;i<10;i++){
-  const pl=new THREE.PointLight(0xffc98a,0,30,2);
+for(let i=0;i<14;i++){
+  const pl=new THREE.PointLight(0xffc98a,0,40,2);
   pl.position.set(0,-60,0);
   scene.add(pl); streetLights.push(pl);
 }
@@ -594,7 +594,7 @@ function updateStreetLights(px,pz){
     const l=streetLights[i];
     if(i<arr.length && arr[i].d<44*44){
       l.position.set(arr[i].p.x,5.85,arr[i].p.z);
-      l.intensity=nightF*26;
+      l.intensity=nightF*60;
     } else l.intensity=0;
   }
 }
@@ -1749,20 +1749,20 @@ function setTimeOfDay(h){
   sun.position.set(sunDir.x*160, Math.max(sunDir.y,0.05)*160, sunDir.z*160);
   sun.intensity=Math.pow(clamp(elev,0,1),0.55)*3.4;
   sun.color.setRGB(1, lerp(0.72,0.96,clamp(elev,0,1)), lerp(0.45,0.88,clamp(elev,0,1)));
-  hemi.intensity=0.72+clamp(elev,0,1)*1.0;
+  hemi.intensity=0.95+clamp(elev,0,1)*0.85;
   if(envNight&&envDay){
     const want=(elev<0.03)?envNight:envDay;
     if(scene.environment!==want) scene.environment=want;
   }
   hemi.color.setHSL(0.58,0.5,lerp(0.25,0.75,clamp(elev,0,1)));
   hemi.groundColor.setHSL(0.09,0.35,lerp(0.12,0.55,clamp(elev,0,1)));
-  ambient.intensity=clamp(-elev,0,1)*0.72+0.16;
+  ambient.intensity=clamp(-elev,0,1)*0.95+0.18;
   nightF=clamp((0.12-elev)/0.22,0,1);
   for(const m of facadeMats) m.emissiveIntensity=nightF*1.15;
   darkGlassMat.emissiveIntensity=0.42+nightF*1.9;
   lampHeadMat.emissiveIntensity=nightF*3.0;
   for(const s of lampGlows) s.material.opacity=nightF*0.75;
-  for(const s of lampPools) s.material.opacity=nightF*0.32;
+  for(const s of lampPools) s.material.opacity=nightF*0.5;
   starMat.opacity=nightF*0.9;
   fill.intensity=nightF*9;
   const hh=Math.floor(h)%24, mm=Math.floor((h%1)*60);
