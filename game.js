@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import {GLTFLoader} from './libs/loaders/GLTFLoader.js';
 import * as SkeletonUtils from './libs/utils/SkeletonUtils.js';
 import {RGBELoader} from './libs/loaders/RGBELoader.js';
+import {EffectComposer} from './libs/postprocessing/EffectComposer.js';
+import {RenderPass} from './libs/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from './libs/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from './libs/postprocessing/OutputPass.js';
 document.title='S0';
 
 /* ================= helpers ================= */
@@ -24,7 +28,7 @@ renderer.setPixelRatio(DPR);
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.15;
+renderer.toneMappingExposure=1.0;
 if('outputColorSpace' in renderer) renderer.outputColorSpace=THREE.SRGBColorSpace;
 
 const scene=new THREE.Scene();
@@ -34,12 +38,27 @@ scene.fog=new THREE.Fog(0xcfe6f7,90,950);
 function resize(){
   const w=window.innerWidth, h=window.innerHeight;
   renderer.setSize(w,h,false);
+  if(composer) composer.setSize(w,h);
+  if(bloomPass) bloomPass.setSize(w,h);
   camera.aspect=w/h;
   camera.fov=(w/h<1)?70:58;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize',resize);
 window.addEventListener('orientationchange',()=>setTimeout(resize,200));
+
+/* ================= bloom / post ================= */
+let composer=null, bloomPass=null;
+function setupComposer(){
+  try{
+    composer=new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene,camera));
+    bloomPass=new UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight),0.16,0.55,1.0);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+  }catch(e){ console.warn('composer failed',e); composer=null; }
+}
+setupComposer();
 
 /* ================= assets: GLTF models + HDRI ================= */
 const gltfLoader=new GLTFLoader();
@@ -344,11 +363,11 @@ const FACADES=[
 const PHOTO_FACADES=[
   ['concrete_tile_facade',0xd8c9b2],
   ['painted_plaster_wall',0xd9c3a6],
-  ['beige_wall_001',0xe4d3ba],
+  ['concrete_tile_facade',0xe6d6bd],
   ['brick_wall_001',0xc9a98c],
   ['concrete_tile_facade',0xcbb9a2],
   ['painted_plaster_wall',0xc2cfc9],
-  ['beige_wall_001',0xe8d6b4]
+  ['painted_plaster_wall',0xe9d9b8]
 ];
 const facadeMats=PHOTO_FACADES.map(function(f,i){
   const pm=photoMat(f[0],1,1,f[1],0.92,0.02);
@@ -455,6 +474,46 @@ const roofMat=new THREE.MeshStandardMaterial({color:0xb8ad97,roughness:0.95});
 const darkGlassMat=new THREE.MeshStandardMaterial({color:0x241d16,roughness:0.12,metalness:0.0,emissive:0xffc07a,emissiveIntensity:0.5});
 const metalMat=new THREE.MeshStandardMaterial({color:0x8a8f96,roughness:0.5,metalness:0.7});
 
+const balconyMat=new THREE.MeshStandardMaterial({color:0xd9d2c4,roughness:0.9});
+const railMat=new THREE.MeshStandardMaterial({color:0x3a3f46,roughness:0.5,metalness:0.6});
+const acMat=new THREE.MeshStandardMaterial({color:0xe8e8e4,roughness:0.55,metalness:0.35});
+const acFanMat=new THREE.MeshStandardMaterial({color:0x2b2f33,roughness:0.7});
+function balconies(x,z,w,d,h){
+  const dir=(z>0)?-1:1;
+  const faceZ=z+dir*(d/2);
+  const floors=Math.min(Math.floor((h-4.2)/3.1),5);
+  if(floors<1) return;
+  const perFloor=Math.max(1,Math.floor(w/4.2));
+  for(let f=0;f<floors;f++){
+    const y=3.4+f*3.1;
+    for(let i=0;i<perFloor;i++){
+      const bx=x-w/2+(i+0.5)*(w/perFloor);
+      const slab=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.14,0.95),balconyMat);
+      slab.position.set(bx,y,faceZ+dir*0.47);
+      slab.castShadow=true; slab.receiveShadow=true; world.add(slab);
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.62,0.06),railMat);
+      rail.position.set(bx,y+0.4,faceZ+dir*0.92); world.add(rail);
+      for(const sx of [-1,1]){
+        const side=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.62,0.95),railMat);
+        side.position.set(bx+sx*1.22,y+0.4,faceZ+dir*0.47); world.add(side);
+      }
+      if(Math.random()<0.62){
+        const ac=new THREE.Mesh(new THREE.BoxGeometry(0.78,0.5,0.42),acMat);
+        ac.position.set(bx+(Math.random()<0.5?-1:1)*0.8,y+0.34,faceZ+dir*0.24);
+        ac.castShadow=true; world.add(ac);
+        const fan=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,0.04,10),acFanMat);
+        fan.rotation.x=Math.PI/2;
+        fan.position.set(ac.position.x,y+0.34,faceZ+dir*0.46);
+        world.add(fan);
+      }
+      if(Math.random()<0.35){
+        const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.13,0.24,8),new THREE.MeshStandardMaterial({color:0xa8613c,roughness:0.9}));
+        pot.position.set(bx+(Math.random()<0.5?-0.9:0.9),y+0.24,faceZ+dir*0.5);
+        world.add(pot);
+      }
+    }
+  }
+}
 function building(x,z,w,d,h,variant){
   const geo=new THREE.BoxGeometry(w,h,d);
   scaleBoxUV(geo,w,h,d);
@@ -465,6 +524,7 @@ function building(x,z,w,d,h,variant){
   const p=new THREE.Mesh(new THREE.BoxGeometry(w+0.35,0.6,d+0.35),roofMat);
   p.position.set(x,h+0.15,z); p.castShadow=true; world.add(p);
   addCol(x-w/2,x+w/2,z-d/2,z+d/2);
+  balconies(x,z,w,d,h);
   return m;
 }
 
@@ -1040,7 +1100,7 @@ world.add(shopGroup);
   (function(){
     const g2=new THREE.BoxGeometry(W,H-4.5,D);
     scaleBoxUV(g2,W,H-4.5,D);
-    const m2=new THREE.Mesh(g2,facadeMats[2]);
+    const m2=new THREE.Mesh(g2,facadeMats[0]);
     m2.position.set(cx,4.5+(H-4.5)/2,cz);
     m2.castShadow=true; m2.receiveShadow=true;
     shopGroup.add(m2);
@@ -1384,6 +1444,20 @@ function makeMicrobus(){
   const v=gltfVehicle(keys[vehSeq++%keys.length],5.1,'microbus',{tint:0xf0f0ec});
   return v||makeMicrobusProc();
 }
+function makeTaxi(){
+  const v=gltfVehicle('carA',4.6,'sedan',{tint:0xf6f6f2});
+  if(!v) return makeSedanProc(0xf6f6f2);
+  const sign=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.22,0.34),
+    new THREE.MeshStandardMaterial({color:0x111111,roughness:0.5,metalness:0.3}));
+  sign.position.set(0,1.95,-0.15); v.group.add(sign);
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.2,0.36),
+    new THREE.MeshStandardMaterial({color:0xffe066,emissive:0xffcc33,emissiveIntensity:0.5,roughness:0.6}));
+  plate.position.set(0,1.96,-0.15); plate.scale.set(1.02,1.05,1.02); v.group.add(plate);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.22,4.0),
+    new THREE.MeshStandardMaterial({color:0x111111,roughness:0.4,metalness:0.3}));
+  stripe.position.set(0,0.55,0); v.group.add(stripe);
+  return v;
+}
 function makeBus(){
   if(!G.bus) return makeMicrobusProc();
   const v=gltfVehicle('bus',9.5,'microbus',{tint:0xf2f2ee});
@@ -1416,6 +1490,8 @@ addVehicle(makeSedan(0x1f6f4a), -14, 6.5, Math.PI/2, {parked:true,maxSpeed:24});
 addVehicle(makeSedan(0x8a8f96), 62, -6.4, -Math.PI/2, {parked:true,maxSpeed:24});
 addVehicle(makeSedan(0xdedede), -90, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
 addVehicle(makeBus(), 96, 6.4, Math.PI/2, {parked:true,maxSpeed:16});
+addVehicle(makeTaxi(), 34, 6.6, Math.PI/2, {parked:true,maxSpeed:26});
+addVehicle(makeTaxi(), -48, -6.5, -Math.PI/2, {parked:true,maxSpeed:26});
 
 const traffic=[];
 (function(){
@@ -1446,7 +1522,7 @@ const traffic=[];
 const peds=[];
 (function(){
   const shirts=[0x2d6cb5,0xe0e0e0,0x8e44ad,0x2f9e6f,0xc0392b,0x34495e,0xd4a017,0x16a085];
-  for(let i=0;i<16;i++){
+  for(let i=0;i<26;i++){
     const side=i%2?1:-1;
     const p=makePerson({shirt:pick(shirts),pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),skin:pick([0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f])});
     const x=rnd(-170,170);
@@ -1908,9 +1984,7 @@ function updatePeds(dt){
 /* ================= loop ================= */
 const clock=new THREE.Clock();
 let frameCount=0;
-function animate(){
-  requestAnimationFrame(animate);
-  const dt=Math.min(clock.getDelta(),0.05);
+function tick(dt){
   state.t+=dt;
   state.time=(state.time+dt*(24/620))%24;
   setTimeOfDay(state.time);
@@ -1946,8 +2020,14 @@ function animate(){
   frameCount++;
   if(frameCount%2===0) drawMinimap();
 
-  renderer.render(scene,camera);
+  if(composer) composer.render(); else renderer.render(scene,camera);
 }
+function animate(){
+  requestAnimationFrame(animate);
+  if(window.__manual) return;
+  tick(Math.min(clock.getDelta(),0.05));
+}
+window.__step=function(dt){ tick(dt); };
 
 /* ================= start ================= */
 function boot(){
