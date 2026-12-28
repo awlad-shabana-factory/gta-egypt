@@ -1770,7 +1770,8 @@ function setTimeOfDay(h){
   }
   hemi.color.setHSL(0.58,0.5,lerp(0.25,0.75,clamp(elev,0,1)));
   hemi.groundColor.setHSL(0.09,0.35,lerp(0.12,0.55,clamp(elev,0,1)));
-  ambient.intensity=clamp(-elev,0,1)*0.95+0.18;
+  ambient.intensity=clamp(-elev,0,1)*0.85+0.42;
+  ambient.color.setHSL(0.58,lerp(0.55,0.10,clamp(elev,0,1)),lerp(0.22,0.74,clamp(elev,0,1)));
   nightF=clamp((0.12-elev)/0.22,0,1);
   for(const m of facadeMats) m.emissiveIntensity=nightF*1.15;
   darkGlassMat.emissiveIntensity=0.42+nightF*1.9;
@@ -1988,6 +1989,13 @@ function updateTraffic(dt){
 
 function updatePeds(dt){
   for(const o of peds){
+    if(o.chatCool===undefined) o.chatCool=Math.random()*5;
+    if(o.chatCool>0) o.chatCool-=dt;
+    const dpx=o.p.group.position.x-player.pos.x, dpz=o.p.group.position.z-player.pos.z;
+    if(o.chatCool<=0 && (dpx*dpx+dpz*dpz)<16){
+      bubble(o.p.group.position.x,2.25,o.p.group.position.z,pick(CHAT_LINES));
+      o.chatCool=14;
+    }
     o.p.group.position.x+=o.dir*o.speed*dt;
     if(o.p.group.position.x>185){ o.dir=-1; o.p.group.rotation.y=Math.PI; }
     if(o.p.group.position.x<-185){ o.dir=1; o.p.group.rotation.y=0; }
@@ -2039,6 +2047,11 @@ const elStars=$('stars'), elMoney=$('money'), elHp=$('hpbar'), elShop=$('shop');
 const AR_LINES=[
   'إيدك بعيد يا ابن الحلال!','شوف بتركب فين يا بيه','الله يكرمك بعد الشر عنك',
   'الشرطة جاية يا جدع!','خلي بالك من نفسك','ده شارعنا يا معلم'
+];
+const CHAT_LINES=[
+  'إزيك يا باشا','الجو حلو النهاردة','شاي يا معلم؟','الله يكرمك',
+  'خد بالك من العربية','أولاد شبانة أحلى حلويات','الشارع زحمة النهاردة',
+  'بكام الكيلو يا حاج؟'
 ];
 let hudTick=0;
 function updateHUD(){
@@ -2379,4 +2392,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay};
+window.__game={scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles};
