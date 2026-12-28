@@ -2125,15 +2125,17 @@ function addStar(n){
 /* --- police --- */
 const police=[];
 function policeCar(){
-  const m=gltfVehicle('carA',4.6,'sedan',{tint:0xf2f2f0});
+  const m=gltfVehicle('carA',4.6,'sedan',{tint:0xf2f2f0})||makeSedanProc(0xf2f2f0);
   if(!m) return null;
   const bar=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.15,0.32),
     new THREE.MeshStandardMaterial({color:0x151515,emissive:0x2b6bff,emissiveIntensity:2.2}));
   bar.position.set(0,1.98,-0.12); m.group.add(bar);
+  const bl=new THREE.PointLight(0x2b6bff,7,18,2);
+  bl.position.set(0,2.15,-0.12); m.group.add(bl);
   const stripe=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.18,3.6),
     new THREE.MeshStandardMaterial({color:0x1b1b1b,roughness:0.5,metalness:0.3}));
   stripe.position.set(0,0.72,0); m.group.add(stripe);
-  return {model:m,bar:bar};
+  return {model:m,bar:bar,light:bl};
 }
 function spawnPolice(){
   while(police.length<Math.min(3,state.stars)){
@@ -2143,7 +2145,7 @@ function spawnPolice(){
     const px=clamp(player.pos.x+Math.cos(ang)*d,-190,190);
     const pz=clamp(player.pos.z+Math.sin(ang)*d,-190,190);
     const v=addVehicle(pc.model,px,pz,0,{ai:true,maxSpeed:34});
-    v.police=true; v.bar=pc.bar; v.phase=rnd(0,6);
+    v.police=true; v.bar=pc.bar; v.barLight=pc.light; v.phase=rnd(0,6);
     police.push(v);
   }
 }
@@ -2190,7 +2192,9 @@ function updatePolice(dt){
     } else { p2.speed*=0.3; }
     p2.obj.rotation.y=p2.heading;
     p2.phase+=dt*9;
-    if(p2.bar) p2.bar.material.emissive.setHex(Math.sin(p2.phase)>0?0x2b6bff:0xff2222);
+    const blue=Math.sin(p2.phase)>0;
+    if(p2.bar){ p2.bar.material.emissive.setHex(blue?0x2b6bff:0xff2222); p2.bar.material.emissiveIntensity=3.6; }
+    if(p2.barLight) p2.barLight.color.setHex(blue?0x2b6bff:0xff2222);
     if(d<3.4 && (!state.driving || Math.abs(state.driving.speed)<5)){ busted(); return; }
   }
 }
@@ -2466,4 +2470,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc};
