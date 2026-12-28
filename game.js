@@ -2015,9 +2015,20 @@ function updatePeds(dt){
     if(o.chatCool===undefined) o.chatCool=Math.random()*5;
     if(o.chatCool>0) o.chatCool-=dt;
     const dpx=o.p.group.position.x-player.pos.x, dpz=o.p.group.position.z-player.pos.z;
-    if(o.chatCool<=0 && (dpx*dpx+dpz*dpz)<16){
+    const d2=dpx*dpx+dpz*dpz;
+    if(o.chatCool<=0 && d2<16){
       bubble(o.p.group.position.x,2.25,o.p.group.position.z,pick(CHAT_LINES));
       o.chatCool=14;
+    }
+    if((o.bumpCool||0)>0) o.bumpCool-=dt;
+    if(!state.driving && d2<1.6 && player.speed>2.2 && (o.bumpCool||0)<=0){
+      bubble(o.p.group.position.x,2.3,o.p.group.position.z,pick(BUMP_LINES));
+      o.bumpCool=9;
+    }
+    if((o.copCool||0)>0) o.copCool-=dt;
+    if(state.stars>0 && d2<120 && (o.copCool||0)<=0){
+      bubble(o.p.group.position.x,2.35,o.p.group.position.z,pick(COP_LINES));
+      o.copCool=18;
     }
     o.p.group.position.x+=o.dir*o.speed*dt;
     if(o.p.group.position.x>185){ o.dir=-1; o.p.group.rotation.y=Math.PI; }
@@ -2034,7 +2045,10 @@ function bubble(x,y,z,text){
     const dx=o.sp.position.x-x, dz=o.sp.position.z-z;
     if(dx*dx+dz*dz<12.25 && o.sp.position.y>=y-0.3) stack++;
   }
-  y+=stack*1.15;
+  if(stack>0){
+    y+=(stack%2)*1.05;
+    if(stack>=2) x+=(((stack%3)-1)*1.7);
+  }
   const W=512,H=160,c=cv(W,H),g=c.getContext('2d');
   g.clearRect(0,0,W,H);
   const r=34;
@@ -2081,6 +2095,12 @@ const CHAT_LINES=[
   'إزيك يا باشا','الجو حلو النهاردة','شاي يا معلم؟','الله يكرمك',
   'خد بالك من العربية','أولاد شبانة أحلى حلويات','الشارع زحمة النهاردة',
   'بكام الكيلو يا حاج؟'
+];
+const BUMP_LINES=[
+  'خد بالك يا بيه!','إنت ماشي فين؟','شوف قدامك يا حاج','لأ يا عم مش كده'
+];
+const COP_LINES=[
+  'الشرطة هنا!','بص البوليس','ابعد عن الطريق','الأحمر ده ورانا'
 ];
 let hudTick=0;
 function updateHUD(){
