@@ -1600,7 +1600,15 @@ window.addEventListener('keyup',function(e){
     const d=Math.hypot(dx,dy);
     if(d>R){ dx=dx/d*R; dy=dy/d*R; }
     setKnob(dx,dy);
-    state.joy.x=dx/R; state.joy.y=dy/R;
+    let jx=dx/R, jy=dy/R;
+    const mag=Math.hypot(jx,jy);
+    if(mag<0.14){ jx=0; jy=0; }
+    else {
+      const t=(mag-0.14)/0.86;
+      const shaped=Math.min(1,Math.pow(t,0.85));
+      jx=jx/mag*shaped; jy=jy/mag*shaped;
+    }
+    state.joy.x=jx; state.joy.y=jy;
   }
   function end(e){ if(id===e.pointerId){ id=null; state.joy.x=0; state.joy.y=0; setKnob(0,0); } }
   stick.addEventListener('pointerdown',function(e){
@@ -1827,9 +1835,9 @@ function updateCamera(dt,tx,ty,tz,dist){
   const want=new THREE.Vector3(tx+dx*d, ty+sp*d, tz+dz*d);
   if(want.y<0.8) want.y=0.8;
   if(!camInit){ camPos.copy(want); camLook.set(tx,ty,tz); camInit=true; }
-  const k=1-Math.exp(-dt*9);
+  const k=1-Math.exp(-dt*6.2);
   camPos.lerp(want,k);
-  camLook.lerp(new THREE.Vector3(tx,ty,tz),1-Math.exp(-dt*12));
+  camLook.lerp(new THREE.Vector3(tx,ty,tz),1-Math.exp(-dt*9));
   camera.position.copy(camPos);
   camera.lookAt(camLook);
 }
