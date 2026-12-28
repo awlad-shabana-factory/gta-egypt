@@ -364,7 +364,7 @@ const PHOTO_FACADES=[
   ['concrete_tile_facade',0xd8c9b2],
   ['painted_plaster_wall',0xd9c3a6],
   ['concrete_tile_facade',0xe6d6bd],
-  ['brick_wall_001',0xc9a98c],
+  ['concrete_tile_facade',0xdcc7a6],
   ['concrete_tile_facade',0xcbb9a2],
   ['painted_plaster_wall',0xc2cfc9],
   ['painted_plaster_wall',0xe9d9b8]
@@ -475,7 +475,7 @@ const darkGlassMat=new THREE.MeshStandardMaterial({color:0x241d16,roughness:0.12
 const metalMat=new THREE.MeshStandardMaterial({color:0x8a8f96,roughness:0.5,metalness:0.7});
 
 const balconyMat=new THREE.MeshStandardMaterial({color:0xd9d2c4,roughness:0.9});
-const railMat=new THREE.MeshStandardMaterial({color:0x3a3f46,roughness:0.5,metalness:0.6});
+const railMat=new THREE.MeshStandardMaterial({color:0x8b939c,roughness:0.62,metalness:0.3});
 const acMat=new THREE.MeshStandardMaterial({color:0xe8e8e4,roughness:0.55,metalness:0.35});
 const acFanMat=new THREE.MeshStandardMaterial({color:0x2b2f33,roughness:0.7});
 function balconies(x,z,w,d,h){
@@ -517,7 +517,8 @@ function balconies(x,z,w,d,h){
 function building(x,z,w,d,h,variant){
   const geo=new THREE.BoxGeometry(w,h,d);
   scaleBoxUV(geo,w,h,d);
-  const m=new THREE.Mesh(geo,facadeMats[variant]);
+  // tall towers get the lightest, most reliable facade (dark shared variants read black up close)
+  const m=new THREE.Mesh(geo,facadeMats[h>=22?2:variant]);
   m.position.set(x,h/2,z);
   m.castShadow=true; m.receiveShadow=true;
   world.add(m);
@@ -2006,6 +2007,12 @@ function updatePeds(dt){
 /* ================= PHASE 2: wanted stars, police, economy ================= */
 const bubbles=[];
 function bubble(x,y,z,text){
+  let stack=0;
+  for(const o of bubbles){
+    const dx=o.sp.position.x-x, dz=o.sp.position.z-z;
+    if(dx*dx+dz*dz<12.25 && o.sp.position.y>=y-0.3) stack++;
+  }
+  y+=stack*1.15;
   const W=512,H=160,c=cv(W,H),g=c.getContext('2d');
   g.clearRect(0,0,W,H);
   const r=34;
@@ -2392,4 +2399,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles};
