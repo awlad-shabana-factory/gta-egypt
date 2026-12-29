@@ -665,6 +665,13 @@ const SHOP={x0:19,x1:34,z0:13,z1:26,h:9};
       x += w + rnd(0.6,2.2);
     }
   }
+  /* infill the empty lot between the shop's east wall (x=34) and the next building (x~40.7) */
+  (function(){
+    const w=6.6, d=13, h=8.5, cx=37.4, cz=WALK_OUT+d/2;
+    building(cx,cz,w,d,h,rndi(0,FACADES.length-1));
+    roofClutter(cx,cz,w,d,h);
+    shopFront(cx,WALK_OUT+0.05,w-1.0,signIdx++,awnIdx++);
+  })();
 })();
 
 
