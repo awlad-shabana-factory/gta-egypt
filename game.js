@@ -2238,12 +2238,56 @@ function updateTraffic(dt){
       const ahead=(o.obj.position.x-v.obj.position.x)*v.dir;
       if(ahead>0&&ahead<13) target=Math.min(target,Math.max(0,(ahead-5.5)*1.2));
     }
+    /* microbus pulls up at the corner, drops riders, then moves on */
+    if(v.type==='microbus'){
+      if(v.stopPhase===undefined){ v.stopX=v.obj.position.x+v.dir*rnd(60,170); v.stopPhase='run'; v.dwell=0; }
+      if(v.stopPhase==='run'){
+        const d=(v.stopX-v.obj.position.x)*v.dir;
+        if(d<26&&d>-5) v.stopPhase='brake';
+      } else if(v.stopPhase==='brake'){
+        const d=(v.stopX-v.obj.position.x)*v.dir;
+        target=Math.min(target,Math.max(0,d*0.9));
+        /* swing in to the kerb to pick up and drop off, like a real ميكروباص */
+        const kerb=v.lane+v.dir*0.8;
+        v.obj.position.z+=(kerb-v.obj.position.z)*Math.min(1,dt*1.6);
+        if(d<1.6){ v.stopPhase='dwell'; v.dwell=rnd(3.2,4.6); dropRiders(v); }
+      } else if(v.stopPhase==='dwell'){
+        target=0;
+        const kerb=v.lane+v.dir*0.8;
+        v.obj.position.z+=(kerb-v.obj.position.z)*Math.min(1,dt*1.6);
+        v.dwell-=dt;
+        if(v.dwell<=0){ v.stopPhase='go'; }
+      } else if(v.stopPhase==='go'){
+        v.obj.position.z+=(v.lane-v.obj.position.z)*Math.min(1,dt*1.1);
+        if(v.speed>5){ v.stopPhase='run'; v.stopX=v.obj.position.x+v.dir*rnd(150,330); }
+      }
+    }
     v.speed+=(target-v.speed)*Math.min(1,dt*1.6);
     v.obj.position.x+=v.speed*v.dir*dt;
-    if(v.obj.position.x>205) v.obj.position.x=-205;
-    if(v.obj.position.x<-205) v.obj.position.x=205;
+    if(v.obj.position.x>205){ v.obj.position.x=-205; v.stopX=undefined; v.stopPhase=undefined; }
+    if(v.obj.position.x<-205){ v.obj.position.x=205; v.stopX=undefined; v.stopPhase=undefined; }
     v.wheelSpin+=v.speed*dt/0.36;
     for(const w of v.wheels) w.rotation.x=v.wheelSpin;
+  }
+}
+
+/* riders stepping off a stopped microbus */
+const RIDER_LINES=['شكراً يا أسطى','على راحتك يا معلم','استنى عليّا المرة الجاية'];
+function dropRiders(v){
+  const side=v.lane>0?1:-1;
+  const n=Math.random()<0.5?1:2;
+  for(let i=0;i<n;i++){
+    if(peds.length>66) break;
+    const opt={shirt:pick([0x2d6cb5,0xe0e0e0,0x8e44ad,0x2f9e6f,0xc0392b,0x34495e,0xd4a017,0x16a085]),
+               pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),
+               skin:pick([0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f])};
+    const p=makePerson(opt);
+    const z0=v.lane+side*2.3;
+    p.group.position.set(v.obj.position.x+(i-0.5)*0.95, 0.06, z0);
+    p.group.rotation.y=side>0?Math.PI/2:-Math.PI/2;
+    world.add(p.group);
+    peds.push({p:p,dir:Math.random()<0.5?1:-1,speed:rnd(0.9,1.5),z:z0,phase:rnd(0,10),zTarget:side*rnd(10.6,12.2),step:true});
+    if(i===0) bubble(p.group.position.x,2.25,z0,pick(RIDER_LINES));
   }
 }
 
@@ -2266,6 +2310,14 @@ function updatePeds(dt){
     if(state.stars>0 && d2<120 && (o.copCool||0)<=0){
       bubble(o.p.group.position.x,2.35,o.p.group.position.z,pick(COP_LINES));
       o.copCool=18;
+    }
+    if(o.zTarget!==undefined){
+      const dz=o.zTarget-o.p.group.position.z;
+      if(Math.abs(dz)>0.12){
+        o.p.group.position.z+=Math.sign(dz)*Math.min(Math.abs(dz),o.speed*0.85*dt);
+        o.p.group.rotation.y=dz>0?Math.PI/2:-Math.PI/2;
+        o.p.group.position.y=0.26*clamp((Math.abs(o.p.group.position.z)-8.6)/1.6,0,1);
+      } else { o.zTarget=undefined; o.p.group.position.y=0.26; }
     }
     o.p.group.position.x+=o.dir*o.speed*dt;
     if(o.p.group.position.x>185){ o.dir=-1; o.p.group.rotation.y=Math.PI; }
