@@ -1925,6 +1925,60 @@ const Sound={
     g.gain.setValueAtTime(0.075,t+0.46);
     g.gain.linearRampToValueAtTime(0,t+0.62);
   },
+  shopBuf:null,shopGain:null,shopLoading:false,
+  loadShop(){
+    if(this.shopBuf||this.shopLoading||!this.ctx) return;
+    this.shopLoading=true;
+    const self=this;
+    fetch('assets/audio/shop_ambience.ogg').then(function(r){return r.arrayBuffer();})
+      .then(function(ab){ return self.ctx.decodeAudioData(ab); })
+      .then(function(buf){
+        self.shopBuf=buf;
+        const src=self.ctx.createBufferSource(); src.buffer=buf; src.loop=true;
+        const lp=self.ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=3400;
+        const g=self.ctx.createGain(); g.gain.value=0;
+        src.connect(lp); lp.connect(g); g.connect(self.master); src.start();
+        self.shopGain=g;
+      }).catch(function(){ self.shopLoading=false; });
+  },
+  /* level 0..1: how much shop hubbub you should hear */
+  shop(level){
+    if(!this.ctx) return;
+    this.loadShop();
+    if(this.shopGain) this.shopGain.gain.setTargetAtTime(clamp(level,0,1)*0.40,this.ctx.currentTime,0.35);
+  },
+  burst(opt){
+    if(!this.ctx) return;
+    const t=this.ctx.currentTime, len=Math.floor(this.ctx.sampleRate*opt.dur);
+    const buf=this.ctx.createBuffer(1,len,this.ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+    const src=this.ctx.createBufferSource(); src.buffer=buf;
+    const f=this.ctx.createBiquadFilter(); f.type=opt.type||'bandpass';
+    f.frequency.setValueAtTime(opt.f0||1200,t); f.Q.value=opt.q||1.1;
+    if(opt.f1) f.frequency.linearRampToValueAtTime(opt.f1,t+opt.dur);
+    const g=this.ctx.createGain(); g.gain.value=0;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(opt.vol||0.09,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+opt.dur);
+  },
+  bell(){
+    if(!this.ctx) return;
+    const t=this.ctx.currentTime, master=this.ctx.createGain();
+    master.gain.value=1; master.connect(this.master);
+    [[1568,0,0.13],[2349,0.10,0.10]].forEach(function(p){
+      const o=this.ctx.createOscillator(); o.type='sine'; o.frequency.value=p[0];
+      const og=this.ctx.createGain(); og.gain.value=0;
+      o.connect(og); og.connect(master);
+      o.start(t+p[1]); o.stop(t+p[1]+0.9);
+      og.gain.setValueAtTime(0,t+p[1]);
+      og.gain.linearRampToValueAtTime(p[2],t+p[1]+0.012);
+      og.gain.exponentialRampToValueAtTime(0.0001,t+p[1]+0.85);
+    },this);
+  },
+  paper(){ this.burst({dur:0.22,f0:2200,f1:1400,q:0.9,vol:0.075}); },
+  chair(){ this.burst({dur:0.34,f0:820,f1:380,q:1.6,vol:0.06,type:'bandpass'}); },
   distantHorn(){
     if(!this.ctx) return;
     const t=this.ctx.currentTime;
@@ -2635,8 +2689,8 @@ if(elShop){
   elShop.addEventListener('click',function(e){
     const b=e.target.closest('button'); if(!b) return;
     const act=b.getAttribute('data-act');
-    if(act==='clothes') buyClothes();
-    else if(act==='car') buyCar();
+    if(act==='clothes'){ Sound.paper(); buyClothes(); }
+    else if(act==='car'){ Sound.paper(); buyCar(); }
     else if(act==='job') startJob();
     else if(act==='taxi') startTaxi();
   });
@@ -2717,6 +2771,22 @@ function tick(dt){
     updatePhase2(dt);
     if(!state.driving) Sound.engine(0);
     if(Math.random()<dt*0.10) Sound.distantHorn();
+    /* shop hubbub: loud inside أولاد شبانة, bleeds out to the pavement */
+    const sx=player.pos.x, sz=player.pos.z;
+    const inX=clamp(Math.min(sx-(SHOP.x0-1),(SHOP.x1+1)-sx)/2,0,1);
+    const inZ=clamp(Math.min(sz-(SHOP.z0-1),(SHOP.z1+1)-sz)/2,0,1);
+    const inside=Math.min(inX,inZ);
+    let lvl=inside;
+    if(lvl<0.05){
+      const d=Math.hypot(Math.max(SHOP.x0-sx,0,sx-SHOP.x1),Math.max(SHOP.z0-sz,0,sz-SHOP.z1));
+      lvl=Math.max(0,1-d/14)*0.45;
+    }
+    Sound.shop(lvl);
+    if(inside>0.5){
+      if(!state.inShopNow){ state.inShopNow=1; Sound.bell(); state.foleyT=2.5; }
+      state.foleyT=(state.foleyT||6)-dt;
+      if(state.foleyT<=0){ state.foleyT=rnd(6,15); if(Math.random()<0.62) Sound.chair(); else Sound.paper(); }
+    } else state.inShopNow=0;
   }
 
   // camera
@@ -2797,4 +2867,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound};
