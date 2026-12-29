@@ -939,20 +939,34 @@ function foalCart(x,z){
   addCol(x-1.0,x+1.0,z-0.6,z+0.6);
   return g;
 }
-/* people sitting at the cafe tables */
-(function seatCafe(){
-  const seats=[[-8.7,12.45,0xf2f2f2],[-6.9,12.45,0x2d6cb5],[-5.1,12.45,0x8e44ad],
-               [44.7,12.45,0x34495e],[46.5,12.45,0xc0392b]];
-  const skins=[0xc98a5b,0xb57a4e,0xd9a06b];
-  for(const st of seats){
-    const p=makePerson({shirt:st[2],pants:0x2f3b4a,skin:pick(skins)});
-    p.group.scale.setScalar(0.94);
-    p.group.position.set(st[0],-0.05,st[1]);
-    p.group.rotation.y=Math.PI;
-    p.parts.lleg.rotation.x=-0.80; p.parts.rleg.rotation.x=-0.70;
-    p.parts.larm.rotation.x=-0.62; p.parts.rarm.rotation.x=-0.82;
-    world.add(p.group);
+/* people sitting at the cafe tables.
+   seat top is 0.76 world (cafe chair box top 0.50 + sidewalk 0.26), the model hip sits at local 0.86,
+   so the group goes to y=-0.10 and the legs are rebuilt as thigh + shin + shoe (the standing legs are hidden). */
+function sitPerson(x,z,rotY,opt){
+  const p=makePerson(opt);
+  p.group.position.set(x,-0.10,z);
+  p.group.rotation.y=rotY;
+  p.parts.lleg.visible=false; p.parts.rleg.visible=false;
+  const mPants=new THREE.MeshStandardMaterial({color:opt.pants!==undefined?opt.pants:0x2f3b4a,roughness:0.9});
+  const mShoe=new THREE.MeshStandardMaterial({color:0xf4f4f4,roughness:0.7});
+  for(const sx of [-0.12,0.12]){
+    const thigh=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.17,0.56),mPants);
+    thigh.position.set(sx,0.78,0.28); thigh.castShadow=true; p.group.add(thigh);
+    const shin=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.34,0.17),mPants);
+    shin.position.set(sx,0.61,0.56); shin.castShadow=true; p.group.add(shin);
+    const shoe=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.1,0.3),mShoe);
+    shoe.position.set(sx,0.41,0.62); p.group.add(shoe);
   }
+  p.parts.larm.rotation.x=-1.10; p.parts.rarm.rotation.x=-1.15;
+  p.parts.torso.rotation.y=0;
+  world.add(p.group);
+  return p;
+}
+(function seatCafe(){
+  const seats=[[-8.7,0xf2f2f2],[-6.9,0x2d6cb5],[-5.1,0x8e44ad],
+               [44.7,0x34495e],[46.5,0xc0392b]];
+  const skins=[0xc98a5b,0xb57a4e,0xd9a06b];
+  for(const st of seats) sitPerson(st[0],12.52,Math.PI,{shirt:st[1],pants:0x2f3b4a,skin:pick(skins)});
 })();
 const cart1=foalCart(15.4,11.2);
 const cart2=foalCart(-52,-11.3);
