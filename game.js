@@ -1731,6 +1731,7 @@ function addVehicle(model,x,z,heading,opts){
 }
 
 const playerCar=addVehicle(makeSedan(0xc0392b), 21, 6.0, Math.PI/2, {parked:true,maxSpeed:26});
+playerCar.mine=true; /* the red sedan by the shop is the player's own car - getting in it is not theft */
 addVehicle(makeTuktuk(), -9, 6.6, Math.PI/2, {parked:true,maxSpeed:13});
 addVehicle(makeMicrobus(), 20, -6.4, -Math.PI/2, {parked:true,maxSpeed:18});
 addVehicle(makeSedan(0xdedede), 44, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
