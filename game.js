@@ -1007,6 +1007,17 @@ function makePerson(opt){
   head.position.y=1.63; head.scale.set(1,1.12,1); head.castShadow=true; g.add(head);
   const hair=new THREE.Mesh(new THREE.SphereGeometry(0.152,14,10,0,Math.PI*2,0,Math.PI*0.62),mHair);
   hair.position.y=1.645; g.add(hair);
+  if(opt.abaya!==undefined){
+    const mAb=new THREE.MeshStandardMaterial({color:opt.abaya,roughness:0.96});
+    const robe=new THREE.Mesh(new THREE.BoxGeometry(0.5,1.36,0.32),mAb);
+    robe.position.y=0.7; robe.castShadow=true; g.add(robe);
+    const mSc=new THREE.MeshStandardMaterial({color:opt.scarf!==undefined?opt.scarf:opt.abaya,roughness:0.96});
+    const scarf=new THREE.Mesh(new THREE.SphereGeometry(0.185,14,12,0,Math.PI*2,0,Math.PI*0.78),mSc);
+    scarf.position.y=1.62; g.add(scarf);
+    const veil=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.34,0.06),mSc);
+    veil.position.set(0,1.5,0.13); g.add(veil);
+    hair.visible=false;
+  }
   const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.07,0.1,8),mSkin);
   neck.position.y=1.5; g.add(neck);
 
@@ -1222,6 +1233,40 @@ world.add(shopGroup);
     const sweets=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.1,14),productMats[i%productMats.length]);
     sweets.position.set(X0+1.7+i*0.66,1.29,cz-2.2); shopGroup.add(sweets);
   }
+  // glass case over the sweets trays
+  const caseGlass=new THREE.Mesh(new THREE.BoxGeometry(4.1,0.52,1.24),glassMat);
+  caseGlass.position.set(X0+3.4,1.45,cz-2.2); shopGroup.add(caseGlass);
+  const steelMat=new THREE.MeshStandardMaterial({color:0xc2c8cf,metalness:0.92,roughness:0.22});
+  const caseEdge=new THREE.Mesh(new THREE.BoxGeometry(4.16,0.045,1.3),steelMat);
+  caseEdge.position.set(X0+3.4,1.72,cz-2.2); shopGroup.add(caseEdge);
+  for(const dxp of [-2.06,2.06]) for(const dzp of [-0.62,0.62]){
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.045,0.52,0.045),steelMat);
+    post.position.set(X0+3.4+dxp,1.45,cz-2.2+dzp); shopGroup.add(post);
+  }
+  const caseRail=new THREE.Mesh(new THREE.BoxGeometry(4.12,0.035,0.05),new THREE.MeshStandardMaterial({color:0xd9b46a,metalness:0.85,roughness:0.3}));
+  caseRail.position.set(X0+3.4,1.20,cz-2.2-0.62); shopGroup.add(caseRail);
+  // price tags on the counter front
+  function priceTag(txt){
+    const tc=cv(256,128), tg=tc.getContext('2d');
+    tg.fillStyle='#fffdf3'; tg.fillRect(0,0,256,128);
+    tg.strokeStyle='#a30d18'; tg.lineWidth=7; tg.strokeRect(5,5,246,118);
+    tg.fillStyle='#a30d18'; tg.textAlign='center'; tg.textBaseline='middle';
+    tg.font='900 56px Cairo, Tahoma, sans-serif';
+    tg.fillText(txt,128,66);
+    return new THREE.Mesh(new THREE.PlaneGeometry(0.52,0.26),new THREE.MeshBasicMaterial({map:tex(tc)}));
+  }
+  const tagTexts=['٤٠ ج.م','٦٥ ج.م','٩٠ ج.م'];
+  for(let i=0;i<3;i++){
+    const tag=priceTag(tagTexts[i]);
+    tag.position.set(X0+2.2+i*1.25,0.9,cz-2.2-0.66);
+    tag.rotation.y=Math.PI; shopGroup.add(tag);
+  }
+  // brass scale
+  const scaleBody=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.3,0.36),new THREE.MeshStandardMaterial({color:0x8a6a2f,metalness:0.7,roughness:0.4}));
+  scaleBody.position.set(X0+5.45,1.28,cz-2.2); shopGroup.add(scaleBody);
+  const scalePlate=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,0.05,16),new THREE.MeshStandardMaterial({color:0xd9c48a,metalness:0.85,roughness:0.25}));
+  scalePlate.position.set(X0+5.45,1.46,cz-2.2); shopGroup.add(scalePlate);
+
   // interior light
   const pl=new THREE.PointLight(0xffe2b8,7,16,2);
   pl.position.set(cx,3.9,cz); shopGroup.add(pl);
@@ -1555,11 +1600,25 @@ const traffic=[];
 const peds=[];
 (function(){
   const shirts=[0x2d6cb5,0xe0e0e0,0x8e44ad,0x2f9e6f,0xc0392b,0x34495e,0xd4a017,0x16a085];
+  const skins=[0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f];
+  const abayas=[0x1b1b22,0x2a2230,0x3a2c3a,0x24242c,0x4a3b2f];
+  const scarves=[0x14141a,0x5a2b3a,0x2b3a5a,0x6b5a3a,0x3a2b4a];
   for(let i=0;i<42;i++){
     const side=i%2?1:-1;
-    const p=makePerson({shirt:pick(shirts),pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),skin:pick([0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f])});
+    const kind=i%7;
+    let opt, kid=false;
+    if(kind===2||kind===3){
+      opt={abaya:pick(abayas),scarf:pick(scarves),pants:0x1b1b22,skin:pick(skins)};
+    } else if(kind===5){
+      opt={shirt:pick(shirts),pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),skin:pick(skins)};
+      kid=true;
+    } else {
+      opt={shirt:pick(shirts),pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),skin:pick(skins)};
+    }
+    const p=makePerson(opt);
+    if(kid) p.group.scale.setScalar(0.72);
     const x=rnd(-170,170);
-    p.group.position.set(x,0.26,side*rnd(9.8,12.6));
+    p.group.position.set(x,kid?0.19:0.26,side*rnd(9.8,12.6));
     p.group.rotation.y=Math.random()<0.5?0:Math.PI;
     world.add(p.group);
     peds.push({p:p,dir:Math.random()<0.5?1:-1,speed:rnd(0.8,1.7),z:p.group.position.z,phase:rnd(0,10)});
