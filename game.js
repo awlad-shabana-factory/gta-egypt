@@ -17,7 +17,7 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 const $=id=>document.getElementById(id);
 const DEBUG=new URLSearchParams(location.search).has('debug');
 function fatal(msg){ const d=$('dbg'); if(d){ d.style.display='block'; d.textContent=String(msg); } }
-var lampPos=[]; var streetLights=[];
+var lampPos=[]; var streetLights=[]; var cartLights=[];
 window.addEventListener('error',e=>fatal('ERR: '+(e.message||e)+'  @'+(e.filename||'')+':'+(e.lineno||'')));
 
 /* ================= renderer ================= */
@@ -911,11 +911,29 @@ function foalCart(x,z){
   sg.font='700 40px Cairo, Tahoma, sans-serif'; sg.fillText('فطار مصري',256,120);
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.8,0.56),new THREE.MeshBasicMaterial({map:tex(sc)}));
   sign.position.set(0,2.12,0.68); sign.rotation.y=Math.PI; g.add(sign);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));
+  glow.scale.set(4.2,4.2,1); glow.position.set(0,1.95,0); g.add(glow); lampGlows.push(glow);
+  const cl=new THREE.PointLight(0xffc07a,0,11,2); cl.position.set(0,2.05,0); g.add(cl); cartLights.push(cl);
   g.position.set(x,0.26,z);
   world.add(g);
   addCol(x-1.0,x+1.0,z-0.6,z+0.6);
   return g;
 }
+/* people sitting at the cafe tables */
+(function seatCafe(){
+  const seats=[[-8.7,12.45,0xf2f2f2],[-6.9,12.45,0x2d6cb5],[-5.1,12.45,0x8e44ad],
+               [44.7,12.45,0x34495e],[46.5,12.45,0xc0392b]];
+  const skins=[0xc98a5b,0xb57a4e,0xd9a06b];
+  for(const st of seats){
+    const p=makePerson({shirt:st[2],pants:0x2f3b4a,skin:pick(skins)});
+    p.group.scale.setScalar(0.94);
+    p.group.position.set(st[0],0.11,st[1]);
+    p.group.rotation.y=Math.PI;
+    p.parts.lleg.rotation.x=-0.45; p.parts.rleg.rotation.x=-0.34;
+    p.parts.larm.rotation.x=-0.62; p.parts.rarm.rotation.x=-0.82;
+    world.add(p.group);
+  }
+})();
 const cart1=foalCart(15.4,11.2);
 const cart2=foalCart(-52,-11.3);
 (function(){
@@ -1952,6 +1970,7 @@ function setTimeOfDay(h){
   lampHeadMat.emissiveIntensity=nightF*3.0;
   for(const s of lampGlows) s.material.opacity=nightF*0.75;
   for(const s of lampPools) s.material.opacity=nightF*0.5;
+  for(const l of cartLights) l.intensity=nightF*9;
   starMat.opacity=nightF*0.9;
   fill.intensity=nightF*9;
   const hh=Math.floor(h)%24, mm=Math.floor((h%1)*60);
