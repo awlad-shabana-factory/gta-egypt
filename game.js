@@ -1965,6 +1965,26 @@ const Sound={
     this.engOsc.frequency.setTargetAtTime(48+s*3.4,this.ctx.currentTime,0.1);
     this.engFilter.frequency.setTargetAtTime(300+s*40,this.ctx.currentTime,0.1);
   },
+  /* police siren: two-tone wail built from oscillators, no samples */
+  sirenStart(){
+    if(!this.ctx || this.sirenOsc) return;
+    const t=this.ctx.currentTime;
+    this.sirenGain=this.ctx.createGain(); this.sirenGain.gain.value=0;
+    this.sirenGain.connect(this.master);
+    const lp=this.ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=2100; lp.connect(this.sirenGain);
+    this.sirenOsc=this.ctx.createOscillator(); this.sirenOsc.type='square'; this.sirenOsc.frequency.value=760;
+    this.sirenOsc.connect(lp); this.sirenOsc.start(t);
+    this.sirenLfo=this.ctx.createOscillator(); this.sirenLfo.type='sine'; this.sirenLfo.frequency.value=0.62;
+    this.sirenLfoGain=this.ctx.createGain(); this.sirenLfoGain.gain.value=210;
+    this.sirenLfo.connect(this.sirenLfoGain); this.sirenLfoGain.connect(this.sirenOsc.frequency);
+    this.sirenLfo.start(t);
+  },
+  siren(level){
+    if(!this.ctx) return;
+    if(level>0 && !this.sirenOsc) this.sirenStart();
+    if(!this.sirenOsc) return;
+    this.sirenGain.gain.setTargetAtTime(clamp(level,0,1)*0.055,this.ctx.currentTime,0.25);
+  },
   horn(){
     if(!this.ctx) return;
     const t=this.ctx.currentTime;
@@ -2242,6 +2262,15 @@ function drawMinimap(){
   for(const v of vehicles){
     if(v===state.driving) continue;
     mctx.fillRect(tx(v.obj.position.x)-2,tz(v.obj.position.z)-2,4,4);
+  }
+  // police (flashing red/blue)
+  const ph=(performance.now()/220)%2;
+  for(const p2 of police){
+    const x=tx(p2.obj.position.x), y=tz(p2.obj.position.z);
+    if(x<-8||y<-8||x>MAPW+8||y>MAPW+8) continue;
+    mctx.fillStyle=ph<1?'#ff2b2b':'#2b6bff';
+    mctx.beginPath(); mctx.arc(x,y,4.2,0,6.283); mctx.fill();
+    mctx.strokeStyle='#ffffff'; mctx.lineWidth=1.2; mctx.stroke();
   }
   // player
   const cx=MAPR, cy=MAPR;
@@ -2540,9 +2569,35 @@ function addStar(n){
 
 /* --- police --- */
 const police=[];
+function policeLiveryTexture(){
+  const W=512,H=128,c=cv(W,H),g=c.getContext('2d');
+  g.clearRect(0,0,W,H);
+  g.fillStyle='#1b4fb5'; g.fillRect(0,88,W,26);
+  g.fillStyle='#0b2a6b'; g.textAlign='center'; g.textBaseline='middle';
+  g.font='900 66px Cairo, Tahoma, sans-serif';
+  g.fillText('شرطة',W/2,50);
+  g.font='700 26px Cairo, Tahoma, sans-serif'; g.fillStyle='#1b4fb5';
+  g.fillText('المرور',W/2,112);
+  return tex(c);
+}
 function policeCar(){
   const m=gltfVehicle('carA',4.6,'sedan',{tint:0xf2f2f0})||makeSedanProc(0xf2f2f0);
   if(!m) return null;
+  /* the tint above can miss the body shell on the shared GLB, so force the biggest panel white */
+  (function(){
+    let best=null, bv=-1;
+    m.group.traverse(function(o){
+      if(!o.isMesh||!o.geometry||!o.material) return;
+      if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb=o.geometry.boundingBox;
+      const vol=(bb.max.x-bb.min.x)*(bb.max.y-bb.min.y)*(bb.max.z-bb.min.z);
+      if(vol>bv){ bv=vol; best=o; }
+    });
+    if(best){
+      const list=Array.isArray(best.material)?best.material:[best.material];
+      list.forEach(function(mm){ if(!mm) return; if(mm.map) mm.map=null; if(mm.color) mm.color.setHex(0xf6f6f4); mm.needsUpdate=true; });
+    }
+  })();
   const bar=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.15,0.32),
     new THREE.MeshStandardMaterial({color:0x151515,emissive:0x2b6bff,emissiveIntensity:2.2}));
   bar.position.set(0,1.98,-0.12); m.group.add(bar);
@@ -2551,6 +2606,14 @@ function policeCar(){
   const stripe=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.18,3.6),
     new THREE.MeshStandardMaterial({color:0x1b1b1b,roughness:0.5,metalness:0.3}));
   stripe.position.set(0,0.72,0); m.group.add(stripe);
+  /* «شرطة» livery on both doors */
+  const livMat=new THREE.MeshBasicMaterial({map:policeLiveryTexture(),transparent:true});
+  for(const sx of [-1,1]){
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(2.2,0.55),livMat);
+    pl.position.set(sx*((m.wid||1.9)/2+0.03),1.0,0);
+    pl.rotation.y=sx*Math.PI/2;
+    m.group.add(pl);
+  }
   return {model:m,bar:bar,light:bl};
 }
 function spawnPolice(){
@@ -2590,8 +2653,14 @@ function busted(){
   updateHUD();
 }
 function updatePolice(dt){
-  if(state.stars<=0){ if(police.length) clearPolice(); return; }
+  if(state.stars<=0){ if(police.length) clearPolice(); Sound.siren(0); return; }
   spawnPolice();
+  let nearest=999;
+  for(const p2 of police){
+    const dd=Math.hypot(player.pos.x-p2.obj.position.x, player.pos.z-p2.obj.position.z);
+    if(dd<nearest) nearest=dd;
+  }
+  Sound.siren(clamp(1-(nearest-6)/54,0,1));
   for(const p2 of police){
     const dx=player.pos.x-p2.obj.position.x, dz=player.pos.z-p2.obj.position.z;
     const d=Math.hypot(dx,dz);
@@ -2641,7 +2710,11 @@ function updatePolice(dt){
 /* --- crimes --- */
 function checkCrime(dt){
   if(state.crimeTimer>0){
-    state.crimeTimer-=dt;
+    let seen=false;
+    for(const p2 of police){
+      if(Math.hypot(player.pos.x-p2.obj.position.x, player.pos.z-p2.obj.position.z)<34){ seen=true; break; }
+    }
+    if(!seen) state.crimeTimer-=dt; else state.crimeTimer=Math.max(state.crimeTimer,8);
     if(state.crimeTimer<=0 && state.stars>0){ state.stars--; updateHUD(); showZone('الشرطة بطلت تدوّر عليك'); }
   }
   if(state.driving && Math.abs(state.driving.speed)>6){
