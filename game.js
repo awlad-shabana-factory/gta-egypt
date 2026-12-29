@@ -2621,9 +2621,18 @@ function spawnPolice(){
   while(police.length<Math.min(3,state.stars)){
     const pc=policeCar();
     if(!pc) break;
-    const ang=rnd(0,6.283), d=rnd(34,52);
-    const px=clamp(player.pos.x+Math.cos(ang)*d,-190,190);
-    const pz=clamp(player.pos.z+Math.sin(ang)*d,-190,190);
+    /* come down the street, not out of a building: pick a free spot in one of the two lanes */
+    let px=0, pz=0, placed=false;
+    for(let i=0;i<10&&!placed;i++){
+      const lane=(Math.random()<0.5?1:-1)*6.2;
+      const x=clamp(player.pos.x+(Math.random()<0.5?1:-1)*rnd(36,54),-188,188);
+      if(!hits(x,lane,1.3)){ px=x; pz=lane; placed=true; }
+    }
+    if(!placed){
+      const ang=rnd(0,6.283), d=rnd(34,52);
+      px=clamp(player.pos.x+Math.cos(ang)*d,-190,190);
+      pz=clamp(player.pos.z+Math.sin(ang)*d,-190,190);
+    }
     const v=addVehicle(pc.model,px,pz,0,{ai:true,maxSpeed:34});
     v.police=true; v.bar=pc.bar; v.barLight=pc.light; v.phase=rnd(0,6);
     police.push(v);
@@ -2677,7 +2686,18 @@ function updatePolice(dt){
     if(!hits(nx,nz,1.1)){
       p2.obj.position.x=clamp(nx,-195,195);
       p2.obj.position.z=clamp(nz,-195,195);
-    } else { p2.speed*=0.3; }
+      p2.stuckT=0;
+    } else {
+      /* wedged on a kerb or a wall: after a moment, get it back onto the road behind the player */
+      p2.speed*=0.3;
+      p2.stuckT=(p2.stuckT||0)+dt;
+      if(p2.stuckT>1.2){
+        p2.stuckT=0;
+        const lane=(Math.random()<0.5?1:-1)*6.2;
+        const bx=clamp(player.pos.x+(Math.random()<0.5?1:-1)*34,-188,188);
+        if(!hits(bx,lane,1.3)){ p2.obj.position.x=bx; p2.obj.position.z=lane; p2.heading=Math.atan2(player.pos.x-bx,player.pos.z-lane); }
+      }
+    }
     p2.obj.rotation.y=p2.heading;
     p2.phase+=dt*9;
     const blue=Math.sin(p2.phase)>0;
