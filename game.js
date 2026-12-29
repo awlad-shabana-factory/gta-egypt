@@ -17,7 +17,7 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 const $=id=>document.getElementById(id);
 const DEBUG=new URLSearchParams(location.search).has('debug');
 function fatal(msg){ const d=$('dbg'); if(d){ d.style.display='block'; d.textContent=String(msg); } }
-var lampPos=[]; var streetLights=[]; var cartLights=[];
+var lampPos=[]; var streetLights=[]; var cartLights=[]; var potLights=[]; var potGlows=[];
 window.addEventListener('error',e=>fatal('ERR: '+(e.message||e)+'  @'+(e.filename||'')+':'+(e.lineno||'')));
 
 /* ================= renderer ================= */
@@ -893,11 +893,11 @@ function foalCart(x,z){
     const w=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.08,14),new THREE.MeshStandardMaterial({color:0x2b2b2b,roughness:0.8}));
     w.rotation.z=Math.PI/2; w.position.set(dx,0.34,0); g.add(w);
   }
-  const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.30,0.42,16),new THREE.MeshStandardMaterial({color:0x6d7378,metalness:0.9,roughness:0.35}));
+  const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.30,0.42,16),new THREE.MeshStandardMaterial({color:0x9aa0a6,metalness:0.55,roughness:0.45}));
   pot.position.set(-0.35,1.42,0); g.add(pot);
-  const lid=new THREE.Mesh(new THREE.SphereGeometry(0.34,14,10,0,Math.PI*2,0,Math.PI*0.5),new THREE.MeshStandardMaterial({color:0x8d9399,metalness:0.9,roughness:0.3}));
+  const lid=new THREE.Mesh(new THREE.SphereGeometry(0.34,14,10,0,Math.PI*2,0,Math.PI*0.5),new THREE.MeshStandardMaterial({color:0xa9aeb4,metalness:0.6,roughness:0.42}));
   lid.position.set(-0.35,1.60,0); lid.scale.set(1,0.45,1); g.add(lid);
-  const pot2=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.23,0.34,14),new THREE.MeshStandardMaterial({color:0xa8adb3,metalness:0.9,roughness:0.35}));
+  const pot2=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.23,0.34,14),new THREE.MeshStandardMaterial({color:0xb0b5bb,metalness:0.6,roughness:0.42}));
   pot2.position.set(0.45,1.38,0.05); g.add(pot2);
   const basket=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.22,0.18,12),new THREE.MeshStandardMaterial({color:0xd9b46a,roughness:0.9}));
   basket.position.set(0.45,1.3,-0.28); g.add(basket);
@@ -932,8 +932,12 @@ function foalCart(x,z){
     g.add(st); steamPuffs.push({s:st,y0:sp[1],ph:Math.random()*6.28});
   }
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));
-  glow.scale.set(4.2,4.2,1); glow.position.set(0,1.95,0); g.add(glow); lampGlows.push(glow);
-  const cl=new THREE.PointLight(0xffc07a,0,11,2); cl.position.set(0,2.05,0); g.add(cl); cartLights.push(cl);
+  glow.scale.set(2.3,2.3,1); glow.position.set(0,1.62,0); g.add(glow); lampGlows.push(glow);
+  const cl=new THREE.PointLight(0xffc07a,0,10,2); cl.position.set(0,1.62,0); g.add(cl); cartLights.push(cl);
+  /* warm burner light under the pots: rims the steel edges and lights the vendor from below */
+  const pl2=new THREE.PointLight(0xffab5e,0,4.4,2); pl2.position.set(-0.35,1.12,0.18); g.add(pl2); potLights.push(pl2);
+  const fgl=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0,color:0xffa95a}));
+  fgl.scale.set(1.05,1.05,1); fgl.position.set(-0.35,1.10,0.16); g.add(fgl); potGlows.push(fgl);
   g.position.set(x,0.26,z);
   world.add(g);
   addCol(x-1.0,x+1.0,z-0.6,z+0.6);
@@ -2012,7 +2016,10 @@ function setTimeOfDay(h){
   lampHeadMat.emissiveIntensity=nightF*3.0;
   for(const s of lampGlows) s.material.opacity=nightF*0.75;
   for(const s of lampPools) s.material.opacity=nightF*0.5;
-  for(const l of cartLights) l.intensity=nightF*9;
+  for(const l of cartLights) l.intensity=nightF*4.6;
+  const fl=0.86+0.14*Math.sin(performance.now()*0.007)+0.07*Math.sin(performance.now()*0.019);
+  for(const l of potLights) l.intensity=nightF*6.0*fl;
+  for(const s of potGlows) s.material.opacity=nightF*0.55*fl;
   starMat.opacity=nightF*0.9;
   fill.intensity=nightF*9;
   const hh=Math.floor(h)%24, mm=Math.floor((h%1)*60);
