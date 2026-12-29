@@ -1852,6 +1852,7 @@ window.addEventListener('keydown',function(e){
   keys[e.key.toLowerCase()]=true;
   if(e.key==='f'||e.key==='F'){ toggleVehicle(); e.preventDefault(); }
   if(e.key==='h'||e.key==='H'){ horn(); }
+  if(e.key==='e'||e.key==='E'){ interact(); }
   if(e.key==='Shift'){ state.running=true; }
 });
 window.addEventListener('keyup',function(e){
@@ -1905,6 +1906,7 @@ window.addEventListener('keyup',function(e){
 
 $('bRun').addEventListener('pointerdown',function(e){ e.preventDefault(); state.running=!state.running; $('bRun').classList.toggle('on',state.running); });
 $('bCar').addEventListener('pointerdown',function(e){ e.preventDefault(); toggleVehicle(); });
+if($('prompt')) $('prompt').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(); });
 $('bCam').addEventListener('pointerdown',function(e){ e.preventDefault(); state.camDist = state.camDist>8?3.6:(state.camDist>6?9.2:7.2); });
 
@@ -2669,6 +2671,32 @@ function startTaxi(){
   jobMarker.visible=true;
   showZone('راكب مستنيك — روح العلامة الزرقا بالعربية');
 }
+/* --- فول delivery: take an order at the cart, drive it to the address --- */
+const FOAL_CARTS=[[15.4,11.2],[-52,-11.3]];
+const FOAL_ADDRS=['٦ شارع الهرم — عمارة النور','شارع ترسا — جنب الصيدلية','عزبة النيل — آخر الشارع',
+  'شارع الجيزة — قدام المسجد','شارع مراد — الدور التالت','فيصل — برج الأمل'];
+function nearFoalCart(){
+  for(const c of FOAL_CARTS){
+    if(Math.hypot(player.pos.x-c[0],player.pos.z-c[1])<3.6) return c;
+  }
+  return null;
+}
+function startFoalJob(){
+  if(state.job){ showZone('عندك شغل شغال — كمّله الأول'); return; }
+  const addr=pick(FOAL_ADDRS);
+  state.job={kind:'foal',stage:0,addr:addr,x:rnd(-150,150), z:(Math.random()<0.5?6.2:-6.2), pay:rndi(260,420)};
+  jobMarker.material.color.setHex(0xff9a2e);
+  jobMarker.position.set(state.job.x,0.2,state.job.z);
+  jobMarker.visible=true;
+  Sound.paper();
+  bubble(player.pos.x,2.5,player.pos.z,'خد يا معلم — وصّل الفول ده');
+  showZone('طلب فول: '+addr+' — روح بالعربية');
+}
+function interact(){
+  if(!state.playing) return;
+  if(nearFoalCart() && !state.job) startFoalJob();
+}
+
 function updateJob(){
   if(!state.job) return;
   jobMarker.rotation.y+=0.02;
@@ -2688,6 +2716,10 @@ function updateJob(){
     if(state.job.kind==='taxi'){
       showZone('خلصت المشوار +'+state.job.pay+' ج.م');
       bubble(player.pos.x,2.6,player.pos.z,'تسلم إيدك يا أسطى');
+    } else if(state.job.kind==='foal'){
+      showZone('وصّلت الفول +'+state.job.pay+' ج.م');
+      bubble(player.pos.x,2.6,player.pos.z,'تسلم إيدك يا أسطى');
+      Sound.paper();
     } else {
       showZone('وصلت التوصيلة +'+state.job.pay+' ج.م');
     }
@@ -2846,8 +2878,12 @@ function tick(dt){
   // prompt
   if(state.playing&&!state.driving){
     const nv=nearestVehicle();
-    if(nv){ elPrompt.style.display='block'; elPrompt.textContent='اركب '+(nv.type==='tuktuk'?'التوك توك':(nv.type==='microbus'?'الميكروباص':'العربية')); }
-    else elPrompt.style.display='none';
+    const cart=nearFoalCart();
+    if(cart && !state.job){
+      elPrompt.style.display='block'; elPrompt.textContent='اطلب توصيلة فول';
+    } else if(nv){
+      elPrompt.style.display='block'; elPrompt.textContent='اركب '+(nv.type==='tuktuk'?'التوك توك':(nv.type==='microbus'?'الميكروباص':'العربية'));
+    } else elPrompt.style.display='none';
   } else elPrompt.style.display='none';
 
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
