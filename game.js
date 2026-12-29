@@ -1534,31 +1534,76 @@ function makeSedanProc(color){
 }
 function makeMicrobusProc(){
   const g=new THREE.Group(); const wheels=[];
-  const white=new THREE.MeshStandardMaterial({color:0xeef0ee,roughness:0.55,metalness:0.15});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(2.0,1.4,4.9),white);
-  body.position.y=1.06; body.castShadow=true; g.add(body);
-  const win=new THREE.Mesh(new THREE.BoxGeometry(2.04,0.6,4.0),glassMat);
-  win.position.set(0,1.5,-0.15); g.add(win);
-  const stripe=new THREE.Mesh(new THREE.BoxGeometry(2.06,0.2,4.7),new THREE.MeshStandardMaterial({color:0x1f5fa8,roughness:0.5}));
-  stripe.position.set(0,0.86,0); g.add(stripe);
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(2.02,0.1,4.9),white);
-  roof.position.y=1.78; g.add(roof);
-  const rack=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.12,2.6),new THREE.MeshStandardMaterial({color:0x9aa0a6,roughness:0.7}));
-  rack.position.set(0,1.9,-0.2); g.add(rack);
-  const shield=new THREE.Mesh(new THREE.BoxGeometry(1.84,0.62,0.08),glassMat);
-  shield.position.set(0,1.5,2.44); shield.rotation.x=-0.14; g.add(shield);
-  const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.06,0.22,0.2),new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:0.8}));
-  bumper.position.set(0,0.58,2.5); g.add(bumper);
-  for(let i=0;i<4;i++){
-    const div=new THREE.Mesh(new THREE.BoxGeometry(2.06,0.62,0.05),white);
-    div.position.set(0,1.5,0.2+i*0.95); g.add(div);
+  const white=new THREE.MeshStandardMaterial({color:0xf2f3ef,roughness:0.42,metalness:0.18});
+  const blue=new THREE.MeshStandardMaterial({color:0x1f5fa8,roughness:0.5});
+  const dark=new THREE.MeshStandardMaterial({color:0x23252a,roughness:0.75,metalness:0.25});
+  /* Hiace proportions: long boxy van, short sloped nose, big glass area */
+  const lower=new THREE.Mesh(new THREE.BoxGeometry(1.98,0.5,4.9),white);
+  lower.position.set(0,0.66,0); lower.castShadow=true; g.add(lower);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(2.02,0.74,4.9),white);
+  body.position.set(0,1.24,0); body.castShadow=true; g.add(body);
+  const roof=new THREE.Mesh(taperBox(2.02,0.26,4.9,0.95,0.985,0),white);
+  roof.position.set(0,1.72,0); roof.castShadow=true; g.add(roof);
+  const nose=new THREE.Mesh(taperBox(1.98,0.42,0.5,0.96,0.9,-0.03),white);
+  nose.position.set(0,0.92,2.52); nose.castShadow=true; g.add(nose);
+  const shield=new THREE.Mesh(new THREE.BoxGeometry(1.86,0.68,0.07),glassMat);
+  shield.position.set(0,1.47,2.47); shield.rotation.x=-0.30; g.add(shield);
+  const cowl=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.08,0.16),dark);
+  cowl.position.set(0,1.14,2.5); g.add(cowl);
+  const glass=new THREE.Mesh(new THREE.BoxGeometry(2.045,0.52,3.55),glassMat);
+  glass.position.set(0,1.32,-0.42); g.add(glass);
+  for(const z of [1.28,0.22,-0.86,-1.94]){
+    const pil=new THREE.Mesh(new THREE.BoxGeometry(2.055,0.56,0.075),white);
+    pil.position.set(0,1.32,z); g.add(pil);
+  }
+  const back=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.5,0.06),glassMat);
+  back.position.set(0,1.34,-2.44); g.add(back);
+  /* blue band under the windows, the way Cairo microbuses are painted */
+  const band=new THREE.Mesh(new THREE.BoxGeometry(2.06,0.17,4.92),blue);
+  band.position.set(0,0.98,0); g.add(band);
+  const band2=new THREE.Mesh(new THREE.BoxGeometry(2.055,0.045,4.92),blue);
+  band2.position.set(0,0.74,0); g.add(band2);
+  for(const sx of [-1,1]){
+    for(const z of [1.5,-0.2,-1.35]){
+      const seam=new THREE.Mesh(new THREE.BoxGeometry(0.02,1.0,0.03),dark);
+      seam.position.set(sx*1.012,1.15,z); g.add(seam);
+    }
+    const h1=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.06,0.18),chromeMat);
+    h1.position.set(sx*1.015,1.14,1.05); g.add(h1);
+    const h2=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.06,0.18),chromeMat);
+    h2.position.set(sx*1.015,1.14,-0.55); g.add(h2);
+    const mirror=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.12,0.2),dark);
+    mirror.position.set(sx*1.1,1.42,1.95); g.add(mirror);
+    const stalk=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.04,0.04),dark);
+    stalk.position.set(sx*1.03,1.42,1.98); g.add(stalk);
+  }
+  const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.04,0.24,0.22),dark);
+  bumper.position.set(0,0.52,2.62); g.add(bumper);
+  const grille=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.16,0.08),dark);
+  grille.position.set(0,0.9,2.68); g.add(grille);
+  for(const x of [-0.72,0.72]){
+    const h=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.22,0.08),headMat); h.position.set(x,1.02,2.66); g.add(h);
+  }
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.14,0.05),new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.6}));
+  plate.position.set(0,0.6,2.73); g.add(plate);
+  const bumperB=new THREE.Mesh(new THREE.BoxGeometry(2.04,0.22,0.2),dark);
+  bumperB.position.set(0,0.5,-2.55); g.add(bumperB);
+  for(const x of [-0.72,0.72]){
+    const t=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.3,0.06),tailMat); t.position.set(x,0.95,-2.46); g.add(t);
+  }
+  /* steps up to the back door */
+  for(const y of [0.34,0.6]){
+    const step=new THREE.Mesh(new THREE.BoxGeometry(1.1,0.06,0.18),dark);
+    step.position.set(0,y,-2.56); g.add(step);
+  }
+  const rack=new THREE.Mesh(new THREE.BoxGeometry(1.66,0.09,2.7),dark);
+  rack.position.set(0,1.9,-0.25); g.add(rack);
+  for(const z of [-1.4,0.45]){
+    const rail=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.06,0.07),chromeMat);
+    rail.position.set(0,1.95,z); g.add(rail);
   }
   addWheel(g,-0.96,1.55,0.42,0.26,wheels); addWheel(g,0.96,1.55,0.42,0.26,wheels);
   addWheel(g,-0.96,-1.5,0.42,0.26,wheels); addWheel(g,0.96,-1.5,0.42,0.26,wheels);
-  for(const x of [-0.68,0.68]){
-    const h=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.2,0.1),headMat); h.position.set(x,0.9,2.46); g.add(h);
-    const t=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.18,0.1),tailMat); t.position.set(x,1.0,-2.46); g.add(t);
-  }
   shadowBlob(g,2.3,5.2);
   return {group:g,wheels,type:'microbus',len:5.0,wid:2.05};
 }
@@ -1639,10 +1684,8 @@ function makeSedan(color){
   return v||makeSedanProc(color);
 }
 function makeMicrobus(){
-  const keys=[]; if(G.vanA)keys.push('vanA'); if(G.vanB)keys.push('vanB');
-  if(!keys.length) return makeMicrobusProc();
-  const v=gltfVehicle(keys[vehSeq++%keys.length],5.1,'microbus',{tint:0xf0f0ec});
-  return v||makeMicrobusProc();
+  /* hand-built Hiace body: the stock van GLBs read as a delivery truck, not a ميكروباص */
+  return makeMicrobusProc();
 }
 function makeTaxi(){
   const v=gltfVehicle('carA',4.6,'sedan',{tint:0xf6f6f2});
