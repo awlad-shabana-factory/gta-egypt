@@ -801,6 +801,16 @@ const glowTex=(function(){
   g.fillStyle=gr; g.fillRect(0,0,S,S);
   return new THREE.CanvasTexture(c);
 })();
+const steamTex=(function(){
+  const S=128,c=cv(S,S),g=c.getContext('2d');
+  const gr=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);
+  gr.addColorStop(0,'rgba(255,255,255,0.85)');
+  gr.addColorStop(0.45,'rgba(250,250,250,0.28)');
+  gr.addColorStop(1,'rgba(240,240,240,0)');
+  g.fillStyle=gr; g.fillRect(0,0,S,S);
+  return new THREE.CanvasTexture(c);
+})();
+const steamPuffs=[];
 const lampGlows=[];
 const lampPools=[];
 
@@ -861,8 +871,8 @@ function cafe(x,z){
     const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.75,6),metalMat);
     leg.position.set(i*1.8,0.38,0); g.add(leg);
     for(const s of [-0.7,0.7]){
-      const ch=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.42,0.4),new THREE.MeshStandardMaterial({color:0x8a5a2b,roughness:0.85}));
-      ch.position.set(i*1.8+s,0.45,0.55); g.add(ch);
+      const ch=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.34,0.42),new THREE.MeshStandardMaterial({color:0x8a5a2b,roughness:0.85}));
+      ch.position.set(i*1.8+s,0.33,0.55); g.add(ch);
     }
   }
   g.position.set(x,0.26,z);
@@ -892,7 +902,12 @@ function foalCart(x,z){
   const basket=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.22,0.18,12),new THREE.MeshStandardMaterial({color:0xd9b46a,roughness:0.9}));
   basket.position.set(0.45,1.3,-0.28); g.add(basket);
   const bread=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),new THREE.MeshStandardMaterial({color:0xe8d3a0,roughness:0.9}));
-  bread.scale.set(1,0.5,1); bread.position.set(0.45,1.42,-0.28); g.add(bread);
+  bread.scale.set(1,0.5,1); bread.position.set(0.45,1.40,-0.28); g.add(bread);
+  for(let i=0;i<3;i++){
+    const loaf=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),new THREE.MeshStandardMaterial({color:0xe0c48e,roughness:0.95}));
+    loaf.scale.set(1,0.42,1); loaf.position.set(0.45+(i-1)*0.03,1.46+i*0.055,-0.28+(i-1)*0.04);
+    loaf.rotation.y=i*0.7; g.add(loaf);
+  }
   // canopy
   for(const dx of [-0.85,0.85]) for(const dz of [-0.5,0.5]){
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,2.3,6),steel);
@@ -911,6 +926,11 @@ function foalCart(x,z){
   sg.font='700 40px Cairo, Tahoma, sans-serif'; sg.fillText('فطار مصري',256,120);
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.8,0.56),new THREE.MeshBasicMaterial({map:tex(sc)}));
   sign.position.set(0,2.12,0.68); sign.rotation.y=Math.PI; g.add(sign);
+  for(const sp of [[-0.35,1.78,0],[0.45,1.66,0.05]]){
+    const st=new THREE.Sprite(new THREE.SpriteMaterial({map:steamTex,transparent:true,depthWrite:false,opacity:0.45,color:0xeef2f4}));
+    st.position.set(sp[0],sp[1],sp[2]); st.scale.set(0.85,1.1,1);
+    g.add(st); steamPuffs.push({s:st,y0:sp[1],ph:Math.random()*6.28});
+  }
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}));
   glow.scale.set(4.2,4.2,1); glow.position.set(0,1.95,0); g.add(glow); lampGlows.push(glow);
   const cl=new THREE.PointLight(0xffc07a,0,11,2); cl.position.set(0,2.05,0); g.add(cl); cartLights.push(cl);
@@ -927,9 +947,9 @@ function foalCart(x,z){
   for(const st of seats){
     const p=makePerson({shirt:st[2],pants:0x2f3b4a,skin:pick(skins)});
     p.group.scale.setScalar(0.94);
-    p.group.position.set(st[0],0.11,st[1]);
+    p.group.position.set(st[0],-0.05,st[1]);
     p.group.rotation.y=Math.PI;
-    p.parts.lleg.rotation.x=-0.45; p.parts.rleg.rotation.x=-0.34;
+    p.parts.lleg.rotation.x=-0.80; p.parts.rleg.rotation.x=-0.70;
     p.parts.larm.rotation.x=-0.62; p.parts.rarm.rotation.x=-0.82;
     world.add(p.group);
   }
@@ -942,6 +962,14 @@ const cart2=foalCart(-52,-11.3);
   v.parts.larm.rotation.x=-0.5; v.parts.rarm.rotation.x=-0.35;
   world.add(v.group);
   window.__vendor=v;
+  const q1=makePerson({shirt:0x16a085,pants:0x2f3b4a,skin:0xd9a06b});
+  q1.group.position.set(13.9,0.26,10.45); q1.group.rotation.y=0.55;
+  q1.parts.larm.rotation.x=-0.35; q1.parts.rarm.rotation.x=-0.2;
+  world.add(q1.group);
+  const q2=makePerson({shirt:0xd4a017,pants:0x1f1f22,skin:0x9c6b3f});
+  q2.group.position.set(16.8,0.26,9.75); q2.group.rotation.y=-0.75;
+  q2.parts.larm.rotation.x=-0.25;
+  world.add(q2.group);
   const v2=makePerson({shirt:0x2d6cb5,pants:0x1f1f22,skin:0xc98a5b});
   v2.group.position.set(-53.1,0.26,-10.8); v2.group.rotation.y=1.3;
   v2.parts.larm.rotation.x=-0.45;
@@ -2598,6 +2626,13 @@ const clock=new THREE.Clock();
 let frameCount=0;
 function tick(dt){
   state.t+=dt;
+  for(const q of steamPuffs){
+    const k=state.t*0.85+q.ph;
+    q.s.material.opacity=0.45+0.15*Math.sin(k*1.6);
+    q.s.position.y=q.y0+0.10*Math.sin(k*0.7);
+    const sc=0.85+0.12*Math.sin(k*1.05);
+    q.s.scale.set(sc,sc*1.5,1);
+  }
   state.time=(state.time+dt*(24/620))%24;
   setTimeOfDay(state.time);
   updateHUD();
