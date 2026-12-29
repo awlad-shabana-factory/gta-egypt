@@ -1800,6 +1800,22 @@ const peds=[];
   }
 })();
 
+/* people inside أولاد شبانة: a vendor behind the counter and customers at it */
+const SHOP_LINES=['اتفضل يا باشا، حلويات طازة','بسبوسة سخنة لسه طالعة','عايز حاجة تانية يا فندم؟','الكنافة النابلسي وصلت'];
+const shopPeople=[];
+(function(){
+  const mk=function(opt,x,z,rotY){
+    const p=makePerson(opt);
+    p.group.position.set(x,0.14,z); p.group.rotation.y=rotY;
+    world.add(p.group); shopPeople.push(p); return p;
+  };
+  /* vendor: white shirt + apron-ish dark trousers, facing the door */
+  mk({shirt:0xf2f2f2,pants:0x24262c,skin:0xc98a5b},25.15,17.7,Math.PI);
+  /* customers at the counter, one on each side */
+  mk({shirt:0x2d6cb5,pants:0x1f1f22,skin:0xb57a4e},20.9,16.05,0);
+  mk({shirt:0xd4a017,pants:0x2f4a72,skin:0xd9a06b},23.6,16.15,0);
+})();
+
 /* ================= player ================= */
 function recolorCharacter(root,pal){
   root.traverse(function(o){
@@ -2689,7 +2705,6 @@ function startFoalJob(){
   jobMarker.position.set(state.job.x,0.2,state.job.z);
   jobMarker.visible=true;
   Sound.paper();
-  bubble(player.pos.x,2.5,player.pos.z,'خد يا معلم — وصّل الفول ده');
   showZone('طلب فول: '+addr+' — روح بالعربية');
 }
 function interact(){
@@ -2860,7 +2875,11 @@ function tick(dt){
     if(inside>0.5){
       if(!state.inShopNow){ state.inShopNow=1; Sound.bell(); state.foleyT=2.5; }
       state.foleyT=(state.foleyT||6)-dt;
-      if(state.foleyT<=0){ state.foleyT=rnd(6,15); if(Math.random()<0.62) Sound.chair(); else Sound.paper(); }
+      if(state.foleyT<=0){
+        state.foleyT=rnd(6,15);
+        if(Math.random()<0.62) Sound.chair(); else Sound.paper();
+        if(Math.random()<0.45) bubble(25.15,2.4,17.7,pick(SHOP_LINES));
+      }
     } else state.inShopNow=0;
   }
 
