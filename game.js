@@ -1810,7 +1810,7 @@ const shopPeople=[];
     world.add(p.group); shopPeople.push(p); return p;
   };
   /* vendor: white shirt + apron-ish dark trousers, facing the door */
-  mk({shirt:0xf2f2f2,pants:0x24262c,skin:0xc98a5b},25.15,17.7,Math.PI);
+  mk({shirt:0xf2f2f2,pants:0x24262c,skin:0xc98a5b},23.15,18.45,Math.PI);
   /* customers at the counter, one on each side */
   mk({shirt:0x2d6cb5,pants:0x1f1f22,skin:0xb57a4e},20.9,16.05,0);
   mk({shirt:0xd4a017,pants:0x2f4a72,skin:0xd9a06b},23.6,16.15,0);
@@ -2878,7 +2878,7 @@ function tick(dt){
       if(state.foleyT<=0){
         state.foleyT=rnd(6,15);
         if(Math.random()<0.62) Sound.chair(); else Sound.paper();
-        if(Math.random()<0.45) bubble(25.15,2.4,17.7,pick(SHOP_LINES));
+        if(Math.random()<0.45) bubble(23.15,2.4,18.45,pick(SHOP_LINES));
       }
     } else state.inShopNow=0;
   }
