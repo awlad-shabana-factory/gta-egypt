@@ -2679,8 +2679,11 @@ function updatePolice(dt){
     while(diff>Math.PI) diff-=6.2832;
     while(diff<-Math.PI) diff+=6.2832;
     p2.heading+=clamp(diff,-1,1)*Math.min(1,dt*2.4);
+    const pSlow=(!state.driving||Math.abs(state.driving.speed)<2.5);
     const chasing=(state.driving&&d<24)?1:0;
-    p2.speed=lerp(p2.speed, d>(chasing?3.6:7)?(chasing?33:26):5, Math.min(1,dt*2));
+    /* a suspect who has stopped gets a car pulling up beside them, not one doing laps around them */
+    const tgt=(pSlow&&d<11)?Math.min(3.2,d*0.65):(d>(chasing?3.6:7)?(chasing?33:26):5);
+    p2.speed=lerp(p2.speed, tgt, Math.min(1,dt*2));
     const nx=p2.obj.position.x+Math.sin(p2.heading)*p2.speed*dt;
     const nz=p2.obj.position.z+Math.cos(p2.heading)*p2.speed*dt;
     if(!hits(nx,nz,1.1)){
@@ -2709,7 +2712,7 @@ function updatePolice(dt){
     if(state.driving){
       const pv=state.driving;
       const d2=Math.hypot(pv.obj.position.x-p2.obj.position.x, pv.obj.position.z-p2.obj.position.z);
-      if(d2<3.9 && p2.ramCool<=0){
+      if(d2<3.9 && p2.ramCool<=0 && !pSlow){
         p2.ramCool=1.8;
         pv.speed*=0.42;
         pv.heading+=(Math.random()<0.5?-1:1)*0.13;
@@ -2719,12 +2722,15 @@ function updatePolice(dt){
         updateHUD();
         flashRed(0.6);
         bubble(pv.obj.position.x,2.5,pv.obj.position.z,pick(COP_RAM_LINES));
-        p2.bustCool=1.6;
+        p2.bustCool=0.35;
         if(state.hp<=0){ busted(); return; }
       }
     }
+    if(p2.bustCool===undefined) p2.bustCool=0;
     if(p2.bustCool>0) p2.bustCool-=dt;
-    if(d<3.2 && p2.bustCool<=0 && (!state.driving || Math.abs(state.driving.speed)<2.5)){ busted(); return; }
+    /* !(x>0) instead of x<=0: a cooldown that was never set used to be undefined,
+       which made this test false forever, so a stopped suspect could never be arrested */
+    if(d<3.2 && !(p2.bustCool>0) && pSlow){ busted(); return; }
   }
 }
 
