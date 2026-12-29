@@ -828,6 +828,13 @@ for(let x=-180;x<200;x+=30){
   lamp(x, 12.2, -1);
   lamp(x+15,-12.2, 1);
 }
+/* far halves of the street: an extra lamp between the regular ones so the road stays lit */
+for(let x=-180;x<200;x+=30){
+  if(Math.abs(x)<62) continue;
+  if(Math.abs(x-CROSS_X)<12) continue;
+  lamp(x+7, 12.2, -1);
+  lamp(x+22,-12.2, 1);
+}
 
 /* kiosks & stalls */
 function kiosk(x,z){
@@ -862,6 +869,66 @@ function cafe(x,z){
   world.add(g);
 }
 cafe(-8,11.9); cafe(44,11.9);
+
+/* فول وطعمية cart */
+function foalCart(x,z){
+  const g=new THREE.Group();
+  const wood=new THREE.MeshStandardMaterial({color:0x8a5a2b,roughness:0.85});
+  const steel=new THREE.MeshStandardMaterial({color:0xb9bec6,metalness:0.85,roughness:0.3});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.8,0.95),wood);
+  body.position.y=0.75; body.castShadow=true; g.add(body);
+  const top=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.07,1.02),steel);
+  top.position.y=1.18; g.add(top);
+  for(const dx of [-0.62,0.62]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.08,14),new THREE.MeshStandardMaterial({color:0x2b2b2b,roughness:0.8}));
+    w.rotation.z=Math.PI/2; w.position.set(dx,0.34,0); g.add(w);
+  }
+  const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.30,0.42,16),new THREE.MeshStandardMaterial({color:0x6d7378,metalness:0.9,roughness:0.35}));
+  pot.position.set(-0.35,1.42,0); g.add(pot);
+  const lid=new THREE.Mesh(new THREE.SphereGeometry(0.34,14,10,0,Math.PI*2,0,Math.PI*0.5),new THREE.MeshStandardMaterial({color:0x8d9399,metalness:0.9,roughness:0.3}));
+  lid.position.set(-0.35,1.60,0); lid.scale.set(1,0.45,1); g.add(lid);
+  const pot2=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.23,0.34,14),new THREE.MeshStandardMaterial({color:0xa8adb3,metalness:0.9,roughness:0.35}));
+  pot2.position.set(0.45,1.38,0.05); g.add(pot2);
+  const basket=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.22,0.18,12),new THREE.MeshStandardMaterial({color:0xd9b46a,roughness:0.9}));
+  basket.position.set(0.45,1.3,-0.28); g.add(basket);
+  const bread=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),new THREE.MeshStandardMaterial({color:0xe8d3a0,roughness:0.9}));
+  bread.scale.set(1,0.5,1); bread.position.set(0.45,1.42,-0.28); g.add(bread);
+  // canopy
+  for(const dx of [-0.85,0.85]) for(const dz of [-0.5,0.5]){
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,2.3,6),steel);
+    pole.position.set(dx,1.15,dz); g.add(pole);
+  }
+  const can=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.05,1.3),new THREE.MeshStandardMaterial({color:0xc0392b,roughness:0.9}));
+  can.position.y=2.32; can.castShadow=true; g.add(can);
+  const canStripe=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.05,0.34),new THREE.MeshStandardMaterial({color:0xf2efe6,roughness:0.9}));
+  canStripe.position.set(0,2.35,0.28); g.add(canStripe);
+  // sign
+  const sc=cv(512,160), sg=sc.getContext('2d');
+  sg.fillStyle='#fffdf3'; sg.fillRect(0,0,512,160);
+  sg.strokeStyle='#a30d18'; sg.lineWidth=8; sg.strokeRect(6,6,500,148);
+  sg.fillStyle='#a30d18'; sg.textAlign='center'; sg.textBaseline='middle';
+  sg.font='900 74px Cairo, Tahoma, sans-serif'; sg.fillText('فول وطعمية',256,60);
+  sg.font='700 40px Cairo, Tahoma, sans-serif'; sg.fillText('فطار مصري',256,120);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.8,0.56),new THREE.MeshBasicMaterial({map:tex(sc)}));
+  sign.position.set(0,2.12,0.68); sign.rotation.y=Math.PI; g.add(sign);
+  g.position.set(x,0.26,z);
+  world.add(g);
+  addCol(x-1.0,x+1.0,z-0.6,z+0.6);
+  return g;
+}
+const cart1=foalCart(15.4,11.2);
+const cart2=foalCart(-52,-11.3);
+(function(){
+  const v=makePerson({shirt:0xf2f2f2,pants:0x2f3b4a,skin:0xb57a4e});
+  v.group.position.set(16.4,0.26,10.7); v.group.rotation.y=-1.9;
+  v.parts.larm.rotation.x=-0.5; v.parts.rarm.rotation.x=-0.35;
+  world.add(v.group);
+  window.__vendor=v;
+  const v2=makePerson({shirt:0x2d6cb5,pants:0x1f1f22,skin:0xc98a5b});
+  v2.group.position.set(-53.1,0.26,-10.8); v2.group.rotation.y=1.3;
+  v2.parts.larm.rotation.x=-0.45;
+  world.add(v2.group);
+})();
 
 
 /* mosques with minarets on the skyline */
@@ -1042,16 +1109,17 @@ function makePerson(opt){
   const blob=new THREE.Mesh(new THREE.CircleGeometry(0.36,12),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.28,depthWrite:false}));
   blob.rotation.x=-Math.PI/2; blob.position.y=0.02; g.add(blob);
 
-  return {group:g,parts:{larm,rarm,lleg,rleg,torso,head}};
+  return {group:g,parts:{larm,rarm,lleg,rleg,torso,head},abaya:opt.abaya!==undefined};
 }
 function walkPerson(p,t,speed){
   const amp=clamp(Math.abs(speed)/4.5,0,1)*0.95;
   const s=Math.sin(t*10.5);
   p.parts.lleg.rotation.x=s*amp*0.85;
   p.parts.rleg.rotation.x=-s*amp*0.85;
-  p.parts.larm.rotation.x=-s*amp*0.7;
-  p.parts.rarm.rotation.x=s*amp*0.7;
-  p.parts.torso.rotation.y=s*amp*0.06;
+  const armAmp=p.abaya?0.2:0.7;
+  p.parts.larm.rotation.x=-s*amp*armAmp;
+  p.parts.rarm.rotation.x=s*amp*armAmp;
+  p.parts.torso.rotation.y=s*amp*(p.abaya?0.02:0.06);
 }
 
 /* ================= Awlad Shabana shop ================= */
