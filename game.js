@@ -346,6 +346,17 @@ scene.add(sun.target);
 const ambient=new THREE.AmbientLight(0x334466,0.0);
 scene.add(ambient);
 
+/* tier 2 has no street point lights, so it gets one flat warm light from above instead:
+   no shadow map, and it keeps the pavement and the player readable at night */
+let nightFill=null;
+if(PERF.level>=2){
+  nightFill=new THREE.DirectionalLight(0xdfe6ff,0);
+  nightFill.castShadow=false;
+  nightFill.position.set(0.18,1,0.3);
+  scene.add(nightFill);
+  scene.add(nightFill.target);
+}
+
 /* perf mode: no shadows, no bloom, shorter draw distance, fewer people and cars.
    Collision, the barricade, the lights and the wanted level are untouched. */
 function applyPerfScene(){
@@ -2311,17 +2322,24 @@ function setTimeOfDay(h){
   ambient.intensity=clamp(-elev,0,1)*0.95+0.50;
   ambient.color.setHSL(0.58,lerp(0.55,0.10,clamp(elev,0,1)),lerp(0.26,0.74,clamp(elev,0,1)));
   nightF=clamp((0.12-elev)/0.22,0,1);
+  /* no point lights in tier 2: lift the ambient/hemisphere and switch on the flat warm fill */
+  if(PERF.level>=2){
+    hemi.intensity*=1.18;
+    ambient.intensity+=nightF*0.35;
+    if(nightFill) nightFill.intensity=nightF*0.3;
+  }
   for(const m of facadeMats) m.emissiveIntensity=nightF*1.15;
   darkGlassMat.emissiveIntensity=0.42+nightF*1.9;
   lampHeadMat.emissiveIntensity=nightF*3.0;
-  for(const s of lampGlows) s.material.opacity=nightF*0.75;
-  for(const s of lampPools) s.material.opacity=nightF*0.5;
+  const glowK=PERF.level>=2?0.85:0.75, poolK=PERF.level>=2?0.55:0.5;
+  for(const s of lampGlows) s.material.opacity=nightF*glowK;
+  for(const s of lampPools) s.material.opacity=nightF*poolK;
   for(const l of cartLights) l.intensity=nightF*4.6;
   const fl=0.86+0.14*Math.sin(performance.now()*0.007)+0.07*Math.sin(performance.now()*0.019);
   for(const l of potLights) l.intensity=nightF*6.0*fl;
   for(const s of potGlows) s.material.opacity=nightF*0.55*fl;
   starMat.opacity=nightF*0.9;
-  fill.intensity=nightF*9;
+  fill.intensity=nightF*(PERF.level>=2?17:9);
   const hh=Math.floor(h)%24, mm=Math.floor((h%1)*60);
   $('clock').textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
 }
