@@ -566,6 +566,7 @@ function balconies(x,z,w,d,h){
       slab.castShadow=true; slab.receiveShadow=true; world.add(slab);
       const rail=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.62,0.06),railMat);
       rail.position.set(bx,y+0.4,faceZ+dir*0.92); world.add(rail);
+      if(PERF.on) continue;   /* skip the little side panels, AC units and flower pots */
       for(const sx of [-1,1]){
         const side=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.62,0.95),railMat);
         side.position.set(bx+sx*1.22,y+0.4,faceZ+dir*0.47); world.add(side);
@@ -682,6 +683,8 @@ function updateStreetLights(px,pz){
 /* buildings along the street */
 const roofProps=new THREE.Group(); world.add(roofProps);
 function roofClutter(x,z,w,d,h){
+  /* rooftops are never seen from the street: in perf mode they cost nothing */
+  if(PERF.on) return;
   if(Math.random()<0.7){
     const tank=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,1.1,10),new THREE.MeshStandardMaterial({color:0xdcdcdc,roughness:0.7}));
     tank.position.set(x+rnd(-w*0.3,w*0.3),h+1.1,z+rnd(-d*0.3,d*0.3)); tank.castShadow=true; roofProps.add(tank);
