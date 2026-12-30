@@ -2215,6 +2215,27 @@ function trafficBlocked(x,z,r){
   }
   return false;
 }
+/* p40: traffic brakes for anything that is really in its path (measured on the boxes'
+   overlap, so a car parked at the kerb does not stop the whole street), honks, and if the
+   PLAYER sits in the lane it squeezes past on the side that has room. */
+const TRAFFIC_HONKS=['بِيب بِيب!','حد يعدّي يا جماعة!','على جنب يا بيه!','ماشي يا معلم، فكّنا!'];
+function trafficBlocker(v){
+  const myZ=v.obj.position.z;
+  let best=null, bestGap=1e9;
+  const test=function(ox,oz,hw,hl,kind){
+    const overlap=v.wid/2+hw-Math.abs(oz-myZ);
+    if(overlap<(kind==='ped'?0.3:0.55)) return;
+    const ahead=(ox-v.obj.position.x)*v.dir;
+    const gap=ahead-(v.len/2+hl);
+    if(gap>-3.2 && gap<15 && gap<bestGap){ bestGap=gap; best={ox:ox,oz:oz,hw:hw,gap:gap,kind:kind}; }
+  };
+  for(const o of vehicles){
+    if(o===v) continue;
+    test(o.obj.position.x,o.obj.position.z,o.wid/2,o.len/2,o===state.driving?'player':'veh');
+  }
+  if(!state.driving) test(player.pos.x,player.pos.z,0.55,0.55,'ped');
+  return best;
+}
 function syncVehicleColliders(){
   for(const v of vehicles){
     const want=(v.parked||(v.roadblock&&Math.abs(v.speed)<1)) && v!==state.driving && !v.blockade;
@@ -2432,12 +2453,38 @@ function updateTraffic(dt){
       const ahead=(o.obj.position.x-v.obj.position.x)*v.dir;
       if(ahead>0&&ahead<15) target=Math.min(target,Math.max(0,(ahead-7)*1.3));
     }
-    // brake for parked cars, police and the player's car sitting in this lane
-    for(const o of vehicles){
-      if(o===v) continue;
-      if(Math.abs(o.obj.position.z-v.obj.position.z)>1.7) continue;
-      const ahead=(o.obj.position.x-v.obj.position.x)*v.dir;
-      if(ahead>0&&ahead<13) target=Math.min(target,Math.max(0,(ahead-5.5)*1.2));
+    // brake for whatever is really in our path, then honk and squeeze past if it stays there
+    if((v.pushThrough||0)>0) v.pushThrough-=dt;
+    const blocked=(v.pushThrough||0)>0?null:trafficBlocker(v);
+    if(blocked) target=Math.min(target,Math.max(0,(blocked.gap-1.2)*1.9));
+    if(blocked&&v.speed<0.9) v.stuck=(v.stuck||0)+dt;
+    else v.stuck=Math.max(0,(v.stuck||0)-dt*1.8);
+    if((v.honkCool||0)>0) v.honkCool-=dt;
+    if(v.stuck>1.5&&(v.honkCool||0)<=0){
+      bubble(v.obj.position.x,2.2,v.obj.position.z,pick(TRAFFIC_HONKS));
+      if(Sound&&Sound.angryHorn) Sound.angryHorn();
+      v.honkCool=7;
+    }
+    /* never let a jam last forever - except for the player's own car, which can always move */
+    if(v.stuck>14){ v.stuck=0; v.passZ=undefined; if(blocked&&blocked.kind!=='player') v.pushThrough=4; }
+    /* the player is parked in the lane: creep past on whichever side has room */
+    if(v.passZ!==undefined&&(v.passX-v.obj.position.x)*v.dir<-3.5) v.passZ=undefined;
+    if(blocked&&blocked.kind==='player'&&v.stuck>2.2){
+      const need=v.wid/2+blocked.hw+0.4;
+      const stale=v.passZ===undefined||Math.abs(v.obj.position.z-blocked.oz)<need;
+      if(stale){
+        const half=v.lane>0?1:-1;
+        const cands=[v.lane+2.3,v.lane-2.3].map(function(z){
+          return half>0?clamp(z,1.5,7.3):clamp(z,-7.3,-1.5);
+        });
+        let chosen=null;
+        for(const zc of cands){
+          if(Math.abs(zc-blocked.oz)>need){ chosen=zc; break; }
+        }
+        /* no room on either side: wait behind the player's car instead of driving through it */
+        if(chosen!==null){ v.passZ=chosen; v.passX=blocked.ox; }
+      }
+      target=Math.min(target,6.5);
     }
     /* microbus pulls up at the corner, drops riders, then moves on */
     if(v.type==='microbus'){
@@ -2463,7 +2510,13 @@ function updateTraffic(dt){
         if(v.speed>5){ v.stopPhase='run'; v.stopX=v.obj.position.x+v.dir*rnd(150,330); }
       }
     }
-    v.speed+=(target-v.speed)*Math.min(1,dt*1.6);
+    if(target<v.speed) v.speed=Math.max(target,v.speed-13*dt);
+    else v.speed+=(target-v.speed)*Math.min(1,dt*1.6);
+    if(v.passZ!==undefined&&v.stopPhase!=='brake'&&v.stopPhase!=='dwell'){
+      v.obj.position.z+=(v.passZ-v.obj.position.z)*Math.min(1,dt*1.3);
+    } else if(v.passZ===undefined&&Math.abs(v.obj.position.z-v.lane)>0.05){
+      v.obj.position.z+=(v.lane-v.obj.position.z)*Math.min(1,dt*0.9);
+    }
     v.obj.position.x+=v.speed*v.dir*dt;
     if(v.obj.position.x>205){ v.obj.position.x=-205; v.stopX=undefined; v.stopPhase=undefined; }
     if(v.obj.position.x<-205){ v.obj.position.x=205; v.stopX=undefined; v.stopPhase=undefined; }
@@ -3187,4 +3240,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker};
