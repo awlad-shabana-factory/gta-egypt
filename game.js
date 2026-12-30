@@ -6,6 +6,7 @@ import {EffectComposer} from './libs/postprocessing/EffectComposer.js';
 import {RenderPass} from './libs/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from './libs/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from './libs/postprocessing/OutputPass.js';
+import {mergeGeometries} from './libs/utils/BufferGeometryUtils.js';
 document.title='S0';
 
 /* ================= helpers ================= */
@@ -1801,6 +1802,10 @@ function addVehicle(model,x,z,heading,opts){
   return v;
 }
 
+/* everything added to world so far is static street; collapse it before the cars arrive */
+if(PERF.on){
+  try{ PERF.mergeSaved=mergeStatics(world.children.slice()); }catch(e){ console.warn('merge failed',e); }
+}
 const playerCar=addVehicle(makeSedan(0xc0392b), 21, 6.0, Math.PI/2, {parked:true,maxSpeed:26});
 playerCar.mine=true; /* the red sedan by the shop is the player's own car - getting in it is not theft */
 addVehicle(makeTuktuk(), -9, 6.6, Math.PI/2, {parked:true,maxSpeed:13});
@@ -1819,6 +1824,46 @@ addVehicle(makeTuktuk(), 15, -6.6, -Math.PI/2, {parked:true,maxSpeed:13});
 addVehicle(makeSedan(0xd9d9d9), 52, 6.3, Math.PI/2, {parked:true,maxSpeed:24});
 addVehicle(makeSedan(0x5c3b2e), -26, -6.4, -Math.PI/2, {parked:true,maxSpeed:24});
 
+/* p46: in perf mode the static street (walls, windows, balconies, signs) is collapsed
+   into one mesh per material. Nothing here moves, so this only removes draw calls. */
+function mergeStatics(list){
+  const groups={};
+  const keep=[];
+  for(const m of list){
+    if(!m.isMesh||m.children.length||!m.geometry||m.userData.noMerge){ keep.push(m); continue; }
+    const g=m.geometry;
+    if(!g.attributes||!g.attributes.position){ keep.push(m); continue; }
+    const attrs=Object.keys(g.attributes).sort().join(',')+'|'+(g.index?'i':'n');
+    const key=m.material.uuid+'|'+attrs+'|'+(m.castShadow?1:0)+'|'+(m.receiveShadow?1:0);
+    (groups[key]=groups[key]||[]).push(m);
+  }
+  let saved=0;
+  for(const key in groups){
+    const arr=groups[key];
+    if(arr.length<3) continue;
+    const geos=[];
+    let ok=true;
+    for(const m of arr){
+      try{
+        m.updateMatrixWorld(true);
+        const g=m.geometry.clone();
+        g.applyMatrix4(m.matrixWorld);
+        geos.push(g);
+      }catch(e){ ok=false; break; }
+    }
+    if(!ok){ continue; }
+    let mg=null;
+    try{ mg=mergeGeometries(geos,false); }catch(e){ mg=null; }
+    if(!mg) continue;
+    const mesh=new THREE.Mesh(mg,arr[0].material);
+    mesh.castShadow=arr[0].castShadow; mesh.receiveShadow=arr[0].receiveShadow;
+    mesh.matrixAutoUpdate=false;
+    world.add(mesh);
+    for(const m of arr){ if(m.parent) m.parent.remove(m); }
+    saved+=arr.length-1;
+  }
+  return saved;
+}
 const traffic=[];
 (function(){
   const specs=[
