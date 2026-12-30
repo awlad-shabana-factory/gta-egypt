@@ -1818,9 +1818,15 @@ function addVehicle(model,x,z,heading,opts){
   return v;
 }
 
-/* everything added to world so far is static street; collapse it before the cars arrive */
+/* everything added to world so far is static street; collapse it before the cars arrive.
+   Only DIRECT children are merged: recursing into the groups (shop, palms, lamps) mixes
+   geometry that lives in a group's own space and wrecked the scene. */
 if(PERF.on){
-  try{ PERF.mergeSaved=mergeStatics(world.children.slice()); }catch(e){ console.warn('merge failed',e); }
+  try{
+    PERF.mergeSaved=mergeStatics(world.children.slice());
+    /* the shop interior is its own group at the origin and never moves */
+    if(shopGroup) PERF.mergeSaved+=mergeStatics(shopGroup.children.slice());
+  }catch(e){ console.warn('merge failed',e); }
 }
 const playerCar=addVehicle(makeSedan(0xc0392b), 21, 6.0, Math.PI/2, {parked:true,maxSpeed:26});
 playerCar.mine=true; /* the red sedan by the shop is the player's own car - getting in it is not theft */
