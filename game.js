@@ -2610,11 +2610,25 @@ function policeCar(){
   return {model:m,bar:bar,light:bl};
 }
 function spawnPolice(){
-  while(police.length<Math.min(3,state.stars)){
+  /* up to 4 cars: at 4+ stars one of them is the roadblock, so the cap has to leave room for it */
+  while(police.length<Math.min(4,state.stars)){
     const pc=policeCar();
     if(!pc) break;
-    /* come down the street, not out of a building: pick a free spot in one of the two lanes */
-    let px=0, pz=0, placed=false;
+    /* at 4+ stars one car sets up a roadblock up the street ahead of you */
+    let px=0, pz=0, placed=false, roadblock=false;
+    if(state.stars>=4 && !police.some(function(q){return q.roadblock;})){
+      const hd=state.driving?state.driving.heading:player.heading;
+      const fx=Math.sin(hd), fz=Math.cos(hd);
+      const lane=player.pos.z>0?-6.2:6.2;
+      for(const ahead of [70,55,85]){
+        const ax=clamp(player.pos.x+fx*ahead,-185,185);
+        const az=clamp(player.pos.z+fz*ahead,-185,185);
+        /* keep it in the lane, but only if the street there is clear */
+        const lz=(Math.abs(fz)>0.7)?az:lane;
+        if(!hits(ax,lz,1.4)){ px=ax; pz=lz; placed=true; roadblock=true; break; }
+      }
+    }
+    /* otherwise come down the street, not out of a building: pick a free spot in one of the two lanes */
     for(let i=0;i<10&&!placed;i++){
       const lane=(Math.random()<0.5?1:-1)*6.2;
       const x=clamp(player.pos.x+(Math.random()<0.5?1:-1)*rnd(36,54),-188,188);
@@ -2627,6 +2641,7 @@ function spawnPolice(){
     }
     const v=addVehicle(pc.model,px,pz,0,{ai:true,maxSpeed:34});
     v.police=true; v.bar=pc.bar; v.barLight=pc.light; v.phase=rnd(0,6);
+    if(roadblock){ v.roadblock=true; v.heading=Math.atan2(player.pos.x-px,player.pos.z-pz); v.obj.rotation.y=v.heading; }
     police.push(v);
   }
 }
@@ -2673,8 +2688,10 @@ function updatePolice(dt){
     p2.heading+=clamp(diff,-1,1)*Math.min(1,dt*2.4);
     const pSlow=(!state.driving||Math.abs(state.driving.speed)<2.5);
     const chasing=(state.driving&&d<24)?1:0;
+    /* a roadblock car sits across the lane until you are close, then it joins the chase */
+    const hold=(p2.roadblock&&d>18);
     /* a suspect who has stopped gets a car pulling up beside them, not one doing laps around them */
-    const tgt=(pSlow&&d<11)?Math.min(3.2,d*0.65):(d>(chasing?3.6:7)?(chasing?33:26):5);
+    const tgt=hold?0:((pSlow&&d<11)?Math.min(3.2,d*0.65):(d>(chasing?3.6:7)?(chasing?33:26):5));
     p2.speed=lerp(p2.speed, tgt, Math.min(1,dt*2));
     const nx=p2.obj.position.x+Math.sin(p2.heading)*p2.speed*dt;
     const nz=p2.obj.position.z+Math.cos(p2.heading)*p2.speed*dt;
