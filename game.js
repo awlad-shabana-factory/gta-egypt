@@ -351,7 +351,7 @@ scene.add(ambient);
 function applyPerfScene(){
   if(PERF.on){
     const low=PERF.level>=2;
-    renderer.setPixelRatio(Math.min(DPR,low?0.6:0.75));
+    renderer.setPixelRatio(Math.min(DPR,low?0.5:0.75));
     renderer.shadowMap.enabled=false;
     sun.castShadow=false;
     scene.fog.near=low?30:45; scene.fog.far=low?220:330;
@@ -661,7 +661,9 @@ function shopFront(x,z,w,signIdx,awningIdx){
 /* real point lights for the nearest lamps (pool, recycled each frame) */
 
 /* perf mode keeps fewer of them: every point light costs every fragment on a weak GPU */
-for(let i=0;i<(PERF.level>=2?6:(PERF.on?8:14));i++){
+/* tier 2 keeps no street point lights at all: the glow sprites still read as lit lamps,
+   and every light saved is fragment work saved on every material in the scene */
+for(let i=0;i<(PERF.level>=2?0:(PERF.on?8:14));i++){
   const pl=new THREE.PointLight(0xffc98a,0,40,2);
   pl.position.set(0,-60,0);
   scene.add(pl); streetLights.push(pl);
