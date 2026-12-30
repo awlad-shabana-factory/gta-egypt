@@ -2195,6 +2195,34 @@ function hits(x,z,r){
   }
   return false;
 }
+/* parked cars are real obstacles: give each one a box that follows it, and drop the box the
+   moment it is driven or moves */
+function vehicleBox(v){
+  const hw=v.wid/2+0.12, hl=v.len/2+0.12;
+  const sa=Math.abs(Math.sin(v.heading)), ca=Math.abs(Math.cos(v.heading));
+  const ex=hw*ca+hl*sa, ez=hw*sa+hl*ca;
+  return {x0:v.obj.position.x-ex, x1:v.obj.position.x+ex, z0:v.obj.position.z-ez, z1:v.obj.position.z+ez};
+}
+function syncVehicleColliders(){
+  for(const v of vehicles){
+    const want=(v.parked||(v.roadblock&&Math.abs(v.speed)<1)) && v!==state.driving && !v.blockade;
+    if(want){
+      const b=vehicleBox(v);
+      if(!v.col){ v.col=b; colliders.push(b); }
+      else { v.col.x0=b.x0; v.col.x1=b.x1; v.col.z0=b.z0; v.col.z1=b.z1; }
+    } else if(v.col){
+      const i=colliders.indexOf(v.col);
+      if(i>=0) colliders.splice(i,1);
+      v.col=null;
+    }
+  }
+}
+function dropVehicleCollider(v){
+  if(!v.col) return;
+  const i=colliders.indexOf(v.col);
+  if(i>=0) colliders.splice(i,1);
+  v.col=null;
+}
 function groundY(x,z){
   if(Math.abs(z)>9 && Math.abs(z)<13 && Math.abs(x)<STREET_LEN) return 0.26;
   if(Math.abs(x-CROSS_X)>9 && Math.abs(x-CROSS_X)<13) return 0.26;
@@ -2668,6 +2696,7 @@ function spawnPolice(){
 function clearPolice(){
   for(const p2 of police){
     world.remove(p2.obj);
+    dropVehicleCollider(p2);
     const i=vehicles.indexOf(p2);
     if(i>=0) vehicles.splice(i,1);
   }
@@ -2681,6 +2710,7 @@ function clearBlockade(){
   if(!blockade) return;
   for(const v of blockade.vs){
     world.remove(v.obj);
+    dropVehicleCollider(v);
     const i=vehicles.indexOf(v); if(i>=0) vehicles.splice(i,1);
   }
   const j=colliders.indexOf(blockade.col); if(j>=0) colliders.splice(j,1);
@@ -3032,6 +3062,7 @@ function tick(dt){
   updateHUD();
 
   if(state.playing){
+    syncVehicleColliders();
     if(state.driving) updateDriving(dt); else updatePlayer(dt);
     updateTraffic(dt);
     updatePeds(dt);
