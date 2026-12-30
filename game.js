@@ -3393,7 +3393,8 @@ function tick(dt){
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
 
   frameCount++;
-  if(frameCount%(PERF.level>=2?8:(PERF.on?5:2))===0) drawMinimap();
+  /* always paint the map on the first frames (it starts blank), then every few frames */
+  if(frameCount<4||frameCount%(PERF.level>=2?3:(PERF.on?4:2))===0) drawMinimap();
 
   if(composer) composer.render(); else renderer.render(scene,camera);
 }
