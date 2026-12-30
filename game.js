@@ -1089,7 +1089,7 @@ function paintLights(){
 }
 function updateLights(dt){
   lightT+=dt;
-  const dur=lightPhase===0?12:(lightPhase===1?2.6:9);
+  const dur=lightPhase===0?10:(lightPhase===1?2.6:13);
   if(lightT>=dur){ lightT=0; lightPhase=(lightPhase+1)%3; paintLights(); }
 }
 paintLights();
@@ -1818,6 +1818,36 @@ const peds=[];
     peds.push({p:p,dir:Math.random()<0.5?1:-1,speed:rnd(0.8,1.7),z:p.group.position.z,phase:rnd(0,10)});
   }
 })();
+
+/* p42: people who actually wait for the light and cross at the crossing */
+const crossers=[];
+(function(){
+  const skins=[0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f];
+  const shirts=[0x2d6cb5,0x8e44ad,0x2f9e6f,0xc0392b,0x34495e];
+  for(let i=0;i<5;i++){
+    const p=makePerson({shirt:pick(shirts),pants:pick([0x2f4a72,0x1f1f22,0x6b6b6b]),skin:pick(skins)});
+    const side=i%2?1:-1;
+    const x=CROSS_X+(i<3?-3.4:3.4)+rnd(-1.7,1.7);
+    p.group.position.set(x,0.26,side*10.2);
+    p.group.rotation.y=side>0?0:Math.PI;
+    world.add(p.group);
+    const o={p:p,dir:0,speed:2.1,z:side*10.2,phase:rnd(0,10),crossCool:rnd(1,7),crossing:false};
+    peds.push(o); crossers.push(o);
+  }
+})();
+/* they cross on red (cars stopped) and wait at the kerb otherwise */
+function updateCrossers(dt){
+  for(const o of crossers){
+    if(o.crossCool>0) o.crossCool-=dt;
+    if(o.zTarget!==undefined){ o.crossing=true; continue; }
+    if(o.crossing){ o.crossing=false; o.crossCool=rnd(10,22); }
+    if(o.crossCool>0||lightPhase!==2||lightT>2.5) continue;
+    const side=o.p.group.position.z>0?1:-1;
+    if(Math.abs(o.p.group.position.z)>9.4) o.zTarget=-side*10.0;
+    /* waiting at the kerb: look across the road, not down it */
+    if(o.zTarget===undefined) o.p.group.rotation.y=side>0?-Math.PI/2:Math.PI/2;
+  }
+}
 
 /* people inside أولاد شبانة: a vendor behind the counter and customers at it */
 const SHOP_LINES=['اتفضل يا باشا، حلويات طازة','بسبوسة سخنة لسه طالعة','عايز حاجة تانية يا فندم؟','الكنافة النابلسي وصلت'];
@@ -3169,6 +3199,7 @@ function tick(dt){
     updateLights(dt);
     updateTraffic(dt);
     updatePeds(dt);
+    updateCrossers(dt);
     updatePhase2(dt);
     if(!state.driving) Sound.engine(0);
     if(Math.random()<dt*0.10) Sound.distantHorn();
@@ -3276,4 +3307,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
