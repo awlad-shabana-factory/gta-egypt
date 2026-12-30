@@ -2203,6 +2203,18 @@ function vehicleBox(v){
   const ex=hw*ca+hl*sa, ez=hw*sa+hl*ca;
   return {x0:v.obj.position.x-ex, x1:v.obj.position.x+ex, z0:v.obj.position.z-ez, z1:v.obj.position.z+ez};
 }
+/* moving traffic is not in the collider list (police and the traffic itself must keep flowing),
+   but the player's car should not slide through a microbus */
+function trafficBlocked(x,z,r){
+  for(const t of traffic){
+    const ex=t.len/2+0.1, ez=t.wid/2+0.1;
+    const nx=clamp(x,t.obj.position.x-ex,t.obj.position.x+ex);
+    const nz=clamp(z,t.obj.position.z-ez,t.obj.position.z+ez);
+    const dx=x-nx, dz=z-nz;
+    if(dx*dx+dz*dz<r*r) return true;
+  }
+  return false;
+}
 function syncVehicleColliders(){
   for(const v of vehicles){
     const want=(v.parked||(v.roadblock&&Math.abs(v.speed)<1)) && v!==state.driving && !v.blockade;
@@ -2395,7 +2407,9 @@ function updateDriving(dt){
   const nx=v.obj.position.x+Math.sin(v.heading)*v.speed*dt;
   const nz=v.obj.position.z+Math.cos(v.heading)*v.speed*dt;
   const r=v.wid*0.62;
-  if(!hits(nx,nz,r)){
+  /* if a traffic car has already driven into us, let us move out of it instead of locking up */
+  const inTraffic=trafficBlocked(v.obj.position.x,v.obj.position.z,r);
+  if(!hits(nx,nz,r) && (inTraffic || !trafficBlocked(nx,nz,r))){
     v.obj.position.x=clamp(nx,-195,195);
     v.obj.position.z=clamp(nz,-195,195);
   } else {
