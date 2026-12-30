@@ -2078,7 +2078,7 @@ function horn(){ Sound.init(); Sound.horn(); }
 function nearestVehicle(){
   let best=null, bd=4.5;
   for(const v of vehicles){
-    if(v===state.driving) continue;
+    if(v===state.driving||v.blockade) continue;
     const d=Math.hypot(v.obj.position.x-player.pos.x, v.obj.position.z-player.pos.z);
     if(d<bd){ bd=d; best=v; }
   }
@@ -2669,6 +2669,34 @@ function clearPolice(){
     if(i>=0) vehicles.splice(i,1);
   }
   police.length=0;
+  clearBlockade();
+}
+
+/* --- 5-star blockade: a bus parked across the street --- */
+let blockade=null;
+function clearBlockade(){
+  if(!blockade) return;
+  world.remove(blockade.v.obj);
+  const i=vehicles.indexOf(blockade.v); if(i>=0) vehicles.splice(i,1);
+  const j=colliders.indexOf(blockade.col); if(j>=0) colliders.splice(j,1);
+  blockade=null;
+}
+function spawnBlockade(){
+  if(blockade) return;
+  const hd=state.driving?state.driving.heading:player.heading;
+  const fx=Math.sin(hd), fz=Math.cos(hd);
+  for(const ahead of [46,58,34]){
+    const ax=clamp(player.pos.x+fx*ahead,-185,185);
+    const az=clamp(player.pos.z+fz*ahead,-6,6);
+    if(hits(ax,az,4.2)) continue;
+    const v=addVehicle(makeBus(),ax,0,hd+Math.PI/2+0.32,{parked:true,maxSpeed:0});
+    v.blockade=true;
+    /* the street furniture only blocks through colliders, so the bus needs one of its own */
+    const col={x0:ax-3.4,x1:ax+3.4,z0:-6.9,z1:6.9};
+    colliders.push(col);
+    blockade={v:v,col:col};
+    return;
+  }
 }
 function busted(){
   flashRed(1);
@@ -2688,6 +2716,7 @@ function busted(){
 }
 function updatePolice(dt){
   if(state.stars<=0){ if(police.length) clearPolice(); Sound.siren(0); return; }
+  if(state.stars>=5) spawnBlockade(); else clearBlockade();
   spawnPolice();
   let nearest=999;
   for(const p2 of police){
@@ -2792,7 +2821,7 @@ function checkCrime(dt){
       }
     }
     for(const o of vehicles){
-      if(o===v||o.police) continue;
+      if(o===v||o.police||o.blockade) continue;
       const d=Math.hypot(o.obj.position.x-v.obj.position.x, o.obj.position.z-v.obj.position.z);
       if(d<2.6 && Math.abs(v.speed)>9 && (o.cool||0)<=0){
         o.cool=12;
