@@ -2297,6 +2297,18 @@ function flashRed(a){
   flashTO=setTimeout(function(){ flashEl.style.opacity=0; },280);
 }
 
+let flashGEl=null, flashGTO=0;
+function flashGreen(a){
+  if(!flashGEl){
+    flashGEl=document.createElement('div');
+    flashGEl.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:60;opacity:0;transition:opacity .45s ease-out;background:radial-gradient(ellipse at center, rgba(40,255,120,0) 46%, rgba(0,150,60,0.6) 100%)';
+    document.body.appendChild(flashGEl);
+  }
+  flashGEl.style.opacity=a;
+  clearTimeout(flashGTO);
+  flashGTO=setTimeout(function(){ flashGEl.style.opacity=0; },420);
+}
+
 /* ================= update ================= */
 const tmpV=new THREE.Vector3();
 function updatePlayer(dt){
@@ -2610,20 +2622,25 @@ function policeCar(){
   return {model:m,bar:bar,light:bl};
 }
 function spawnPolice(){
-  /* up to 4 cars: at 4+ stars one of them is the roadblock, so the cap has to leave room for it */
-  while(police.length<Math.min(4,state.stars)){
+  /* the size of the chase follows the stars: 5 cars at 5 stars, 4 at 4, fewer below that */
+  const cap=state.stars>=5?5:Math.min(4,state.stars);
+  /* 4 stars puts one car across the street ahead of you, 5 stars puts two */
+  const wantBlocks=state.stars>=5?2:(state.stars>=4?1:0);
+  while(police.length<cap){
     const pc=policeCar();
     if(!pc) break;
-    /* at 4+ stars one car sets up a roadblock up the street ahead of you */
     let px=0, pz=0, placed=false, roadblock=false;
-    if(state.stars>=4 && !police.some(function(q){return q.roadblock;})){
+    const haveBlocks=police.filter(function(q){return q.roadblock;}).length;
+    if(wantBlocks>haveBlocks){
+      /* block the lane you are heading into; the second car takes the other lane, closer in */
       const hd=state.driving?state.driving.heading:player.heading;
       const fx=Math.sin(hd), fz=Math.cos(hd);
-      const lane=player.pos.z>0?-6.2:6.2;
-      for(const ahead of [70,55,85]){
+      const nearLane=player.pos.z>0?-6.2:6.2;
+      const lane=haveBlocks?-nearLane:nearLane;
+      const dists=haveBlocks?[52,40,64]:[70,58,84];
+      for(const ahead of dists){
         const ax=clamp(player.pos.x+fx*ahead,-185,185);
         const az=clamp(player.pos.z+fz*ahead,-185,185);
-        /* keep it in the lane, but only if the street there is clear */
         const lz=(Math.abs(fz)>0.7)?az:lane;
         if(!hits(ax,lz,1.4)){ px=ax; pz=lz; placed=true; roadblock=true; break; }
       }
@@ -2751,7 +2768,13 @@ function checkCrime(dt){
       if(Math.hypot(player.pos.x-p2.obj.position.x, player.pos.z-p2.obj.position.z)<34){ seen=true; break; }
     }
     if(!seen) state.crimeTimer-=dt; else state.crimeTimer=Math.max(state.crimeTimer,8);
-    if(state.crimeTimer<=0 && state.stars>0){ state.stars--; updateHUD(); showZone('الشرطة بطلت تدوّر عليك'); }
+    if(state.crimeTimer<=0 && state.stars>0){
+      state.stars--; updateHUD();
+      /* each star needs its own quiet stretch: without this the level dropped once and stuck */
+      state.crimeTimer=state.stars>0?14:0;
+      if(state.stars===0){ showZone('هربت منهم! الشرطة بطلت تدوّر عليك'); flashGreen(0.5); }
+      else showZone('الشرطة بطلت تدوّر عليك');
+    }
   }
   if(state.driving && Math.abs(state.driving.speed)>6){
     const v=state.driving;
