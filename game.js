@@ -31,6 +31,32 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.0;
 if('outputColorSpace' in renderer) renderer.outputColorSpace=THREE.SRGBColorSpace;
 
+/* ================= performance mode ================= */
+const PERF={on:false,texScale:1,fps:0,n:0,acc:0,gpu:'',cores:0,mem:0,why:''};
+(function detectPerf(){
+  let gpu='';
+  try{
+    const gl=renderer.getContext();
+    const ext=gl.getExtension('WEBGL_debug_renderer_info');
+    if(ext) gpu=String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)||'');
+  }catch(e){}
+  const cores=navigator.hardwareConcurrency||4;
+  const mem=navigator.deviceMemory||4;
+  const soft=/swiftshader|llvmpipe|software|basic render/i.test(gpu);
+  const weakGpu=/intel.*(hd|uhd|iris)|mali-[4-9]|mali-t[0-7]|adreno [1-5][0-9][0-9]|powervr|vivante|videocore/i.test(gpu);
+  const weak=soft||weakGpu||cores<=2||mem<=2||(cores<=4&&mem<=4);
+  PERF.gpu=gpu; PERF.cores=cores; PERF.mem=mem;
+  let saved=null;
+  try{ saved=localStorage.getItem('gta_perf'); }catch(e){}
+  const forced=new URLSearchParams(location.search).get('perf');
+  if(forced==='1'){ PERF.on=true; PERF.why='الرابط'; }
+  else if(forced==='0'){ PERF.on=false; PERF.why='الرابط'; }
+  else if(saved==='1'){ PERF.on=true; PERF.why='إعدادك'; }
+  else if(saved==='0'){ PERF.on=false; PERF.why='إعدادك'; }
+  else { PERF.on=weak; PERF.why=weak?'جهاز ضعيف':'جهاز قوي'; }
+  PERF.texScale=PERF.on?0.5:1;
+})();
+
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(62,1,0.12,3000);
 scene.fog=new THREE.Fog(0xcfe6f7,90,950);
@@ -58,7 +84,7 @@ function setupComposer(){
     composer.addPass(new OutputPass());
   }catch(e){ console.warn('composer failed',e); composer=null; }
 }
-setupComposer();
+if(!PERF.on) setupComposer();
 
 /* ================= assets: GLTF models + HDRI ================= */
 const gltfLoader=new GLTFLoader();
@@ -317,6 +343,27 @@ scene.add(sun.target);
 const ambient=new THREE.AmbientLight(0x334466,0.0);
 scene.add(ambient);
 
+/* perf mode: no shadows, no bloom, shorter draw distance, fewer people and cars.
+   Collision, the barricade, the lights and the wanted level are untouched. */
+function applyPerfScene(){
+  if(PERF.on){
+    renderer.setPixelRatio(Math.min(DPR,0.75));
+    renderer.shadowMap.enabled=false;
+    sun.castShadow=false;
+    scene.fog.near=45; scene.fog.far=330;
+    camera.far=900;
+  } else {
+    renderer.setPixelRatio(DPR);
+    renderer.shadowMap.enabled=true;
+    sun.castShadow=true;
+    scene.fog.near=90; scene.fog.far=950;
+    camera.far=3000;
+  }
+  camera.updateProjectionMatrix();
+  try{ resize(); }catch(e){}
+}
+applyPerfScene();
+
 const fill=new THREE.PointLight(0x9fb6d8,0,16,2);
 fill.position.set(0,3,0);
 scene.add(fill);
@@ -324,6 +371,10 @@ scene.add(fill);
 /* ================= canvas texture helpers ================= */
 function cv(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
 function tex(c,rx=1,ry=1){
+  if(PERF.texScale<1&&c&&c.width>32){
+    const w=Math.max(16,Math.round(c.width*PERF.texScale)), h=Math.max(16,Math.round(c.height*PERF.texScale));
+    const d=cv(w,h); d.getContext('2d').drawImage(c,0,0,w,h); c=d;
+  }
   const t=new THREE.CanvasTexture(c);
   t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;
@@ -604,13 +655,19 @@ function shopFront(x,z,w,signIdx,awningIdx){
 
 /* real point lights for the nearest lamps (pool, recycled each frame) */
 
-for(let i=0;i<14;i++){
+/* perf mode keeps fewer of them: every point light costs every fragment on a weak GPU */
+for(let i=0;i<(PERF.on?8:14);i++){
   const pl=new THREE.PointLight(0xffc98a,0,40,2);
   pl.position.set(0,-60,0);
   scene.add(pl); streetLights.push(pl);
 }
+let lastLampX=1e9, lastLampZ=1e9, lastNight=-1;
 function updateStreetLights(px,pz){
   if(nightF<0.04){ for(const l of streetLights) l.intensity=0; return; }
+  /* this used to allocate and sort a 26-entry array every single frame */
+  const ddx=px-lastLampX, ddz=pz-lastLampZ;
+  if(ddx*ddx+ddz*ddz<9 && Math.abs(nightF-lastNight)<0.03) return;
+  lastLampX=px; lastLampZ=pz; lastNight=nightF;
   const arr=lampPos.map(function(p){ const dx=p.x-px, dz=p.z-pz; return {p:p,d:dx*dx+dz*dz}; });
   arr.sort(function(a,b){ return a.d-b.d; });
   for(let i=0;i<streetLights.length;i++){
@@ -1781,8 +1838,9 @@ const traffic=[];
     {make:function(){return makeMicrobus();},z:4.5,dir:1},
     {make:function(){return makeSedan(0xe8e2d0);},z:-4.5,dir:-1}
   ];
+  const useSpecs=PERF.on?specs.filter(function(_,k){return k%2===0;}):specs;
   let i=0;
-  for(const s of specs){
+  for(const s of useSpecs){
     const x=-195+i*22+rnd(-6,6); i++;
     const heading=s.dir>0?Math.PI/2:-Math.PI/2;
     const v=addVehicle(s.make(),x,s.z,heading,{ai:true,maxSpeed:rnd(9,15),lane:s.z});
@@ -1797,7 +1855,7 @@ const peds=[];
   const skins=[0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f];
   const abayas=[0x1b1b22,0x2a2230,0x3a2c3a,0x24242c,0x4a3b2f];
   const scarves=[0x14141a,0x5a2b3a,0x2b3a5a,0x6b5a3a,0x3a2b4a];
-  for(let i=0;i<42;i++){
+  for(let i=0;i<(PERF.on?20:42);i++){
     const side=i%2?1:-1;
     const kind=i%7;
     let opt, kid=false;
@@ -2716,14 +2774,22 @@ const COP_LINES=[
   'الشرطة هنا!','بص البوليس','ابعد عن الطريق','الأحمر ده ورانا'
 ];
 let hudTick=0;
+let hudMoney=-1, hudStars=-1, hudHp=-1;
 function updateHUD(){
-  elMoney.innerHTML=state.money.toLocaleString('en-US')+' <span>ج.م</span>';
-  let s2='';
-  for(let i=0;i<5;i++) s2+=(i<state.stars?'★':'☆');
-  elStars.textContent=s2;
-  elStars.style.opacity=state.stars?'1':'0.35';
-  elStars.style.color=state.stars?'#ff5a5a':'#ffd34d';
-  if(elHp) elHp.style.width=Math.max(0,Math.min(100,state.hp))+'%';
+  if(state.money!==hudMoney){
+    hudMoney=state.money;
+    elMoney.innerHTML=state.money.toLocaleString('en-US')+' <span>ج.م</span>';
+  }
+  if(state.stars!==hudStars){
+    hudStars=state.stars;
+    let s2='';
+    for(let i=0;i<5;i++) s2+=(i<state.stars?'★':'☆');
+    elStars.textContent=s2;
+    elStars.style.opacity=state.stars?'1':'0.35';
+    elStars.style.color=state.stars?'#ff5a5a':'#ffd34d';
+  }
+  const hp=Math.round(state.hp);
+  if(elHp && hp!==hudHp){ hudHp=hp; elHp.style.width=Math.max(0,Math.min(100,hp))+'%'; }
 }
 updateHUD();
 
@@ -3250,13 +3316,22 @@ function tick(dt){
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
 
   frameCount++;
-  if(frameCount%2===0) drawMinimap();
+  if(frameCount%(PERF.on?5:2)===0) drawMinimap();
 
   if(composer) composer.render(); else renderer.render(scene,camera);
 }
 function animate(){
   requestAnimationFrame(animate);
   if(window.__manual) return;
+  /* real wall-clock fps: dt below is clamped, so it cannot be used for this */
+  const now=performance.now();
+  PERF.frames=(PERF.frames||0)+1;
+  if(!PERF.t0) PERF.t0=now;
+  if(now-PERF.t0>=500){
+    PERF.fps=Math.round(PERF.frames*1000/(now-PERF.t0));
+    PERF.frames=0; PERF.t0=now;
+    const fe=$('fps'); if(fe) fe.textContent=PERF.fps+' FPS';
+  }
   tick(Math.min(clock.getDelta(),0.05));
 }
 window.__step=function(dt){ tick(dt); };
@@ -3280,6 +3355,22 @@ function startGame(){
   if(Sound.ctx&&Sound.ctx.state==='suspended') Sound.ctx.resume();
 }
 $('play').addEventListener('click',startGame);
+/* performance mode button: saved in localStorage, applied on the next load */
+const perfBtn=$('perfBtn');
+function paintPerfBtn(){
+  if(!perfBtn) return;
+  perfBtn.textContent=PERF.on?'وضع الأداء: مفتوح ✓':'وضع الأداء: مقفول';
+  if(PERF.on) perfBtn.classList.add('on'); else perfBtn.classList.remove('on');
+  const fe=$('fps'); if(fe) fe.style.display=PERF.on?'block':'none';
+}
+paintPerfBtn();
+if(perfBtn) perfBtn.addEventListener('click',function(){
+  const next=!PERF.on;
+  try{ localStorage.setItem('gta_perf',next?'1':'0'); }catch(e){}
+  showZone(next?'وضع الأداء اتفتح — إعادة تحميل':'وضع الأداء اتقفل — إعادة تحميل');
+  setTimeout(function(){ location.reload(); },450);
+});
+window.__perf=PERF;
 if(new URLSearchParams(location.search).has('auto')){
   setTimeout(function(){
     startGame();
@@ -3307,4 +3398,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
