@@ -33,7 +33,7 @@ renderer.toneMappingExposure=1.0;
 if('outputColorSpace' in renderer) renderer.outputColorSpace=THREE.SRGBColorSpace;
 
 /* ================= performance mode ================= */
-const PERF={on:false,texScale:1,fps:0,n:0,acc:0,gpu:'',cores:0,mem:0,why:''};
+const PERF={on:false,level:0,texScale:1,fps:0,n:0,acc:0,gpu:'',cores:0,mem:0,why:''};
 (function detectPerf(){
   let gpu='';
   try{
@@ -50,12 +50,14 @@ const PERF={on:false,texScale:1,fps:0,n:0,acc:0,gpu:'',cores:0,mem:0,why:''};
   let saved=null;
   try{ saved=localStorage.getItem('gta_perf'); }catch(e){}
   const forced=new URLSearchParams(location.search).get('perf');
-  if(forced==='1'){ PERF.on=true; PERF.why='الرابط'; }
-  else if(forced==='0'){ PERF.on=false; PERF.why='الرابط'; }
-  else if(saved==='1'){ PERF.on=true; PERF.why='إعدادك'; }
-  else if(saved==='0'){ PERF.on=false; PERF.why='إعدادك'; }
-  else { PERF.on=weak; PERF.why=weak?'جهاز ضعيف':'جهاز قوي'; }
-  PERF.texScale=PERF.on?0.5:1;
+  const veryWeak=soft||cores<=2||mem<=2||/intel.*hd graphics [2-5]|mali-[4-5]|adreno [1-4]|powervr|videocore/i.test(gpu);
+  let lvl=0;
+  if(forced==='2'||forced==='1'||forced==='0'){ lvl=parseInt(forced,10); PERF.why='الرابط'; }
+  else if(saved==='2'||saved==='1'||saved==='0'){ lvl=parseInt(saved,10); PERF.why='إعدادك'; }
+  else { lvl=veryWeak?2:(weak?1:0); PERF.why=lvl===2?'جهاز ضعيف جدًا':(lvl===1?'جهاز ضعيف':'جهاز قوي'); }
+  PERF.level=lvl;
+  PERF.on=lvl>=1;
+  PERF.texScale=lvl===2?0.4:(lvl===1?0.5:1);
 })();
 
 const scene=new THREE.Scene();
@@ -348,11 +350,12 @@ scene.add(ambient);
    Collision, the barricade, the lights and the wanted level are untouched. */
 function applyPerfScene(){
   if(PERF.on){
-    renderer.setPixelRatio(Math.min(DPR,0.75));
+    const low=PERF.level>=2;
+    renderer.setPixelRatio(Math.min(DPR,low?0.6:0.75));
     renderer.shadowMap.enabled=false;
     sun.castShadow=false;
-    scene.fog.near=45; scene.fog.far=330;
-    camera.far=900;
+    scene.fog.near=low?30:45; scene.fog.far=low?220:330;
+    camera.far=low?650:900;
   } else {
     renderer.setPixelRatio(DPR);
     renderer.shadowMap.enabled=true;
@@ -658,7 +661,7 @@ function shopFront(x,z,w,signIdx,awningIdx){
 /* real point lights for the nearest lamps (pool, recycled each frame) */
 
 /* perf mode keeps fewer of them: every point light costs every fragment on a weak GPU */
-for(let i=0;i<(PERF.on?8:14);i++){
+for(let i=0;i<(PERF.level>=2?6:(PERF.on?8:14));i++){
   const pl=new THREE.PointLight(0xffc98a,0,40,2);
   pl.position.set(0,-60,0);
   scene.add(pl); streetLights.push(pl);
@@ -1886,7 +1889,8 @@ const traffic=[];
     {make:function(){return makeMicrobus();},z:4.5,dir:1},
     {make:function(){return makeSedan(0xe8e2d0);},z:-4.5,dir:-1}
   ];
-  const useSpecs=PERF.on?specs.filter(function(_,k){return k%2===0;}):specs;
+  const step=PERF.level>=2?3:2;
+  const useSpecs=PERF.on?specs.filter(function(_,k){return k%step===0;}):specs;
   let i=0;
   for(const s of useSpecs){
     const x=-195+i*22+rnd(-6,6); i++;
@@ -1903,7 +1907,7 @@ const peds=[];
   const skins=[0xc98a5b,0xb57a4e,0xd9a06b,0x9c6b3f];
   const abayas=[0x1b1b22,0x2a2230,0x3a2c3a,0x24242c,0x4a3b2f];
   const scarves=[0x14141a,0x5a2b3a,0x2b3a5a,0x6b5a3a,0x3a2b4a];
-  for(let i=0;i<(PERF.on?20:42);i++){
+  for(let i=0;i<(PERF.level>=2?12:(PERF.on?20:42));i++){
     const side=i%2?1:-1;
     const kind=i%7;
     let opt, kid=false;
@@ -3369,7 +3373,7 @@ function tick(dt){
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
 
   frameCount++;
-  if(frameCount%(PERF.on?5:2)===0) drawMinimap();
+  if(frameCount%(PERF.level>=2?8:(PERF.on?5:2))===0) drawMinimap();
 
   if(composer) composer.render(); else renderer.render(scene,camera);
 }
@@ -3412,15 +3416,15 @@ $('play').addEventListener('click',startGame);
 const perfBtn=$('perfBtn');
 function paintPerfBtn(){
   if(!perfBtn) return;
-  perfBtn.textContent=PERF.on?'وضع الأداء: مفتوح ✓':'وضع الأداء: مقفول';
+  perfBtn.textContent=PERF.level===2?'الوضع: خفيف جدًا':(PERF.level===1?'الوضع: أداء':'الوضع: عادي');
   if(PERF.on) perfBtn.classList.add('on'); else perfBtn.classList.remove('on');
   const fe=$('fps'); if(fe) fe.style.display=PERF.on?'block':'none';
 }
 paintPerfBtn();
 if(perfBtn) perfBtn.addEventListener('click',function(){
-  const next=!PERF.on;
-  try{ localStorage.setItem('gta_perf',next?'1':'0'); }catch(e){}
-  showZone(next?'وضع الأداء اتفتح — إعادة تحميل':'وضع الأداء اتقفل — إعادة تحميل');
+  const next=(PERF.level+1)%3;
+  try{ localStorage.setItem('gta_perf',String(next)); }catch(e){}
+  showZone(next===2?'خفيف جدًا — إعادة تحميل':(next===1?'وضع الأداء — إعادة تحميل':'الوضع العادي — إعادة تحميل'));
   setTimeout(function(){ location.reload(); },450);
 });
 window.__perf=PERF;
