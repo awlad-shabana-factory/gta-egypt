@@ -711,26 +711,8 @@ function billboard(x,y,z,w,h,idx,faceNeg){
   }
 })();
 
-/* banners across the street */
-(function banners(){
-  const c=cv(1024,160), g=c.getContext('2d');
-  g.fillStyle='#a30d18'; g.fillRect(0,0,1024,160);
-  g.strokeStyle='#f0c14b'; g.lineWidth=8; g.strokeRect(8,8,1008,144);
-  g.fillStyle='#ffd24a'; g.textAlign='center'; g.textBaseline='middle';
-  g.font='900 84px Cairo, Tahoma, sans-serif';
-  g.fillText('أولاد شبانة — حلويات شرقية',512,84);
-  const t=tex(c);
-  for(const x of [-18,64]){
-    const b=new THREE.Mesh(new THREE.PlaneGeometry(15,2.1),new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));
-    b.position.set(x,6.6,0); b.rotation.y=Math.PI/2;
-    world.add(b);
-    for(const z of [-9.6,9.6]){
-      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,7.4,6),metalMat);
-      pole.position.set(x,3.7,z); world.add(pole);
-    }
-  }
-})();
-
+/* the shop's name lives on the shop: the old banner strung across the street read as a
+   sign floating in the middle of the road, so it is gone (see the facade mural in the shop build) */
 /* street props */
 function vegCart(x,z){
   const g=new THREE.Group();
@@ -1682,7 +1664,17 @@ function gltfVehicle(key,len,type,opt){
   if(!src) return null;
   const f=fitModel(src,{len:len,faceZ:true});
   paintTint(f.group,opt.tint);
-  return {group:f.group,wheels:[],type:type,len:Math.max(f.size.z,len*0.9),wid:Math.max(f.size.x,1.2)};
+  const m={group:f.group,wheels:[],type:type,len:Math.max(f.size.z,len*0.9),wid:Math.max(f.size.x,1.2)};
+  /* the carA GLB ships its four Tire nodes in the wrong place (two under the road, none on
+     the sides), so the car floated on nothing. Hide them and bolt on four wheels that touch
+     the ground and spin with the car. */
+  let hid=0;
+  f.group.traverse(function(o){ if(o.name&&/^Tire/.test(o.name)){ o.visible=false; hid++; } });
+  if(hid){
+    const hw=m.wid/2-0.02, hl=m.len/2-0.66;
+    for(const sx of [-1,1]) for(const sz of [-1,1]) addWheel(f.group,sx*hw,sz*hl,0.36,0.24,m.wheels);
+  }
+  return m;
 }
 function makeSedan(color){
   const keys=[]; if(G.carA)keys.push('carA'); if(G.carB)keys.push('carB');
