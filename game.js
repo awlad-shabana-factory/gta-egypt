@@ -2342,6 +2342,11 @@ function trafficBlocker(v){
     test(o.obj.position.x,o.obj.position.z,o.wid/2,o.len/2,o===state.driving?'player':'veh');
   }
   if(!state.driving) test(player.pos.x,player.pos.z,0.55,0.55,'ped');
+  /* people on the crossing: a car waits for them instead of driving through the crowd */
+  for(const o of crossers){
+    const p=o.p.group.position;
+    if(Math.abs(p.x-v.obj.position.x)<40) test(p.x,p.z,0.45,0.45,'ped');
+  }
   return best;
 }
 function syncVehicleColliders(){
