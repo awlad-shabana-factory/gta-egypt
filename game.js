@@ -1060,6 +1060,7 @@ function pyramidMesh(base,height){
 })();
 
 /* traffic light */
+const trafficLights=[];
 function trafficLight(x,z){
   const g=new THREE.Group();
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.11,4.6,8),metalMat);
@@ -1067,13 +1068,31 @@ function trafficLight(x,z){
   const box=new THREE.Mesh(new THREE.BoxGeometry(0.34,1.0,0.3),new THREE.MeshStandardMaterial({color:0x1f2937,roughness:0.7}));
   box.position.set(0,4.4,0); g.add(box);
   const cols=[0xff3b30,0xffcc00,0x34c759];
+  const lamps=[];
   cols.forEach((c,i)=>{
     const l=new THREE.Mesh(new THREE.SphereGeometry(0.11,8,6),new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:i===2?1.6:0.15}));
-    l.position.set(0,4.75-i*0.32,0.18); g.add(l);
+    l.position.set(0,4.75-i*0.32,0.18); g.add(l); lamps.push(l);
   });
   g.position.set(x,0.26,z); world.add(g);
+  trafficLights.push({group:g,lamps:lamps});
 }
 trafficLight(CROSS_X+12,11.2); trafficLight(CROSS_X-12,-11.2);
+/* the crossing lights actually work now: 0 green, 1 amber, 2 red */
+let lightPhase=0, lightT=0;
+function paintLights(){
+  for(const L of trafficLights){
+    L.lamps.forEach(function(l,i){
+      const on=(lightPhase===0&&i===2)||(lightPhase===1&&i===1)||(lightPhase===2&&i===0);
+      l.material.emissiveIntensity=on?1.7:0.1;
+    });
+  }
+}
+function updateLights(dt){
+  lightT+=dt;
+  const dur=lightPhase===0?12:(lightPhase===1?2.6:9);
+  if(lightT>=dur){ lightT=0; lightPhase=(lightPhase+1)%3; paintLights(); }
+}
+paintLights();
 
 /* ================= people ================= */
 function hoodieTexture(){
@@ -1995,8 +2014,9 @@ const Sound={
     g.gain.setValueAtTime(0.12,t+0.28);
     g.gain.linearRampToValueAtTime(0,t+0.42);
   },
-  angryHorn(){
+  angryHorn(vol){
     if(!this.ctx) return;
+    const gv=0.075*clamp(vol===undefined?1:vol,0,1);
     const t=this.ctx.currentTime;
     const g=this.ctx.createGain(); g.gain.value=0; g.connect(this.master);
     const f=this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=1400; f.connect(g);
@@ -2005,8 +2025,8 @@ const Sound={
       o.connect(f); o.start(t); o.stop(t+0.62);
     },this);
     g.gain.setValueAtTime(0,t);
-    g.gain.linearRampToValueAtTime(0.075,t+0.03);
-    g.gain.setValueAtTime(0.075,t+0.46);
+    g.gain.linearRampToValueAtTime(gv,t+0.03);
+    g.gain.setValueAtTime(gv,t+0.46);
     g.gain.linearRampToValueAtTime(0,t+0.62);
   },
   shopBuf:null,shopGain:null,shopLoading:false,
@@ -2224,7 +2244,7 @@ function trafficBlocker(v){
   let best=null, bestGap=1e9;
   const test=function(ox,oz,hw,hl,kind){
     const overlap=v.wid/2+hw-Math.abs(oz-myZ);
-    if(overlap<(kind==='ped'?0.3:0.55)) return;
+    if(overlap<(kind==='ped'?0.3:(kind==='player'?0.5:0.8))) return;
     const ahead=(ox-v.obj.position.x)*v.dir;
     const gap=ahead-(v.len/2+hl);
     if(gap>-3.2 && gap<15 && gap<bestGap){ bestGap=gap; best={ox:ox,oz:oz,hw:hw,gap:gap,kind:kind}; }
@@ -2461,8 +2481,11 @@ function updateTraffic(dt){
     else v.stuck=Math.max(0,(v.stuck||0)-dt*1.8);
     if((v.honkCool||0)>0) v.honkCool-=dt;
     if(v.stuck>1.5&&(v.honkCool||0)<=0){
-      bubble(v.obj.position.x,2.2,v.obj.position.z,pick(TRAFFIC_HONKS));
-      if(Sound&&Sound.angryHorn) Sound.angryHorn();
+      const hd=Math.hypot(player.pos.x-v.obj.position.x,player.pos.z-v.obj.position.z);
+      if(hd<48){
+        bubble(v.obj.position.x,2.2,v.obj.position.z,pick(TRAFFIC_HONKS));
+        if(Sound&&Sound.angryHorn) Sound.angryHorn(1-hd/60);
+      }
       v.honkCool=7;
     }
     /* never let a jam last forever - except for the player's own car, which can always move */
@@ -2497,24 +2520,30 @@ function updateTraffic(dt){
         target=Math.min(target,Math.max(0,d*0.9));
         /* swing in to the kerb to pick up and drop off, like a real ميكروباص */
         const kerb=v.lane+v.dir*0.8;
-        v.obj.position.z+=(kerb-v.obj.position.z)*Math.min(1,dt*1.6);
+        if(!kerbBusy(v,kerb)) v.obj.position.z+=(kerb-v.obj.position.z)*Math.min(1,dt*1.6);
         if(d<1.6){ v.stopPhase='dwell'; v.dwell=rnd(3.2,4.6); dropRiders(v); }
       } else if(v.stopPhase==='dwell'){
         target=0;
         const kerb=v.lane+v.dir*0.8;
-        v.obj.position.z+=(kerb-v.obj.position.z)*Math.min(1,dt*1.6);
+        if(!kerbBusy(v,kerb)) v.obj.position.z+=(kerb-v.obj.position.z)*Math.min(1,dt*1.6);
         v.dwell-=dt;
         if(v.dwell<=0){ v.stopPhase='go'; }
       } else if(v.stopPhase==='go'){
-        v.obj.position.z+=(v.lane-v.obj.position.z)*Math.min(1,dt*1.1);
+        if(!kerbBusy(v,v.lane)) v.obj.position.z+=(v.lane-v.obj.position.z)*Math.min(1,dt*1.1);
         if(v.speed>5){ v.stopPhase='run'; v.stopX=v.obj.position.x+v.dir*rnd(150,330); }
       }
+    }
+    /* stop at the crossing while the light is amber or red */
+    if(lightPhase!==0){
+      const stopAt=CROSS_X-v.dir*11.5;
+      const la=(stopAt-v.obj.position.x)*v.dir;
+      if(la>-1&&la<22) target=Math.min(target,Math.max(0,(la-0.7)*1.4));
     }
     if(target<v.speed) v.speed=Math.max(target,v.speed-13*dt);
     else v.speed+=(target-v.speed)*Math.min(1,dt*1.6);
     if(v.passZ!==undefined&&v.stopPhase!=='brake'&&v.stopPhase!=='dwell'){
       v.obj.position.z+=(v.passZ-v.obj.position.z)*Math.min(1,dt*1.3);
-    } else if(v.passZ===undefined&&Math.abs(v.obj.position.z-v.lane)>0.05){
+    } else if(v.passZ===undefined&&Math.abs(v.obj.position.z-v.lane)>0.05&&!kerbBusy(v,v.lane)){
       v.obj.position.z+=(v.lane-v.obj.position.z)*Math.min(1,dt*0.9);
     }
     v.obj.position.x+=v.speed*v.dir*dt;
@@ -2523,6 +2552,12 @@ function updateTraffic(dt){
     v.wheelSpin+=v.speed*dt/0.36;
     for(const w of v.wheels) w.rotation.x=v.wheelSpin;
   }
+}
+
+/* a microbus does not pull in on top of the player: it waits for them to clear */
+function kerbBusy(v,z){
+  const band=(state.driving?state.driving.wid/2:0.65)+1.15;
+  return Math.abs(player.pos.x-v.obj.position.x)<6.5 && Math.abs(player.pos.z-z)<band;
 }
 
 /* riders stepping off a stopped microbus */
@@ -3131,6 +3166,7 @@ function tick(dt){
   if(state.playing){
     syncVehicleColliders();
     if(state.driving) updateDriving(dt); else updatePlayer(dt);
+    updateLights(dt);
     updateTraffic(dt);
     updatePeds(dt);
     updatePhase2(dt);
@@ -3240,4 +3276,4 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
