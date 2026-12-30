@@ -1878,6 +1878,9 @@ window.addEventListener('keyup',function(e){
 
 (function(){
   const stick=$('stick'), knob=$('knob');
+  /* no touch means a keyboard: the thumb-stick is for phones, not for the desktop view */
+  const touch=('ontouchstart' in window)||(navigator.maxTouchPoints>0);
+  if(!touch){ stick.style.display='none'; }
   let id=null, cx=0, cy=0, R=48;
   function setKnob(dx,dy){ knob.style.transform='translate('+dx+'px,'+dy+'px)'; }
   function move(e){
@@ -2676,8 +2679,10 @@ function clearPolice(){
 let blockade=null;
 function clearBlockade(){
   if(!blockade) return;
-  world.remove(blockade.v.obj);
-  const i=vehicles.indexOf(blockade.v); if(i>=0) vehicles.splice(i,1);
+  for(const v of blockade.vs){
+    world.remove(v.obj);
+    const i=vehicles.indexOf(v); if(i>=0) vehicles.splice(i,1);
+  }
   const j=colliders.indexOf(blockade.col); if(j>=0) colliders.splice(j,1);
   blockade=null;
 }
@@ -2689,12 +2694,14 @@ function spawnBlockade(){
     const ax=clamp(player.pos.x+fx*ahead,-185,185);
     const az=clamp(player.pos.z+fz*ahead,-6,6);
     if(hits(ax,az,4.2)) continue;
-    const v=addVehicle(makeBus(),ax,0,hd+Math.PI/2+0.32,{parked:true,maxSpeed:0});
-    v.blockade=true;
-    /* the street furniture only blocks through colliders, so the bus needs one of its own */
-    const col={x0:ax-3.4,x1:ax+3.4,z0:-6.9,z1:6.9};
+    /* a bus across the near half and a microbus across the far half: together they shut the street */
+    const a=addVehicle(makeBus(),ax,-2.6,hd+Math.PI/2+0.30,{parked:true,maxSpeed:0});
+    const b=addVehicle(makeMicrobusProc(),ax+0.7,5.0,hd+Math.PI/2-0.22,{parked:true,maxSpeed:0});
+    a.blockade=true; b.blockade=true;
+    /* the world only blocks through colliders, so the barricade needs its own box */
+    const col={x0:ax-3.4,x1:ax+3.4,z0:-10.5,z1:10.5};
     colliders.push(col);
-    blockade={v:v,col:col};
+    blockade={vs:[a,b],col:col};
     return;
   }
 }
@@ -2771,8 +2778,10 @@ function updatePolice(dt){
         p2.ramCool=1.8;
         pv.speed*=0.42;
         pv.heading+=(Math.random()<0.5?-1:1)*0.13;
-        pv.obj.position.x+=Math.sin(p2.heading)*0.9;
-        pv.obj.position.z+=Math.cos(p2.heading)*0.9;
+        /* a ram must not shove the player's car through a wall or a barricade */
+        const shx=pv.obj.position.x+Math.sin(p2.heading)*0.9;
+        const shz=pv.obj.position.z+Math.cos(p2.heading)*0.9;
+        if(!hits(shx,shz,pv.wid*0.55)){ pv.obj.position.x=shx; pv.obj.position.z=shz; }
         state.hp=Math.max(0,state.hp-9);
         updateHUD();
         flashRed(0.6);
