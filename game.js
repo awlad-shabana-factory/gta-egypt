@@ -3476,6 +3476,17 @@ function buyClothes(){
   updateHUD();
   showZone('لبست '+c.name+' — ٢٥٠ ج.م');
 }
+/* p60: a reason to walk into the shop besides clothes - food heals you after a chase */
+function buyFood(){
+  if(state.hp>=99){ showZone('صحتك تمام — مش محتاج أكل'); return; }
+  if(state.money<60){ showZone('معاكش ٦٠ ج.م'); return; }
+  state.money-=60;
+  state.hp=Math.min(100,state.hp+45);
+  updateHUD();
+  Sound.paper();
+  showZone('أكلت حاجة سخنة — صحتك رجعت +٤٥');
+  bubble(25.2,2.3,18.4,pick(['بالهنا والشفا يا باشا','كُل وانت سخن','ده أحلى حاجة عندنا']));
+}
 function buyCar(){
   if(state.money<5000){ showZone('محتاج ٥٠٠٠ ج.م للعربية'); return; }
   state.money-=5000;
@@ -3495,7 +3506,8 @@ if(elShop){
   elShop.addEventListener('click',function(e){
     const b=e.target.closest('button'); if(!b) return;
     const act=b.getAttribute('data-act');
-    if(act==='clothes'){ Sound.paper(); buyClothes(); }
+    if(act==='food'){ buyFood(); }
+    else if(act==='clothes'){ Sound.paper(); buyClothes(); }
     else if(act==='car'){ Sound.paper(); buyCar(); }
     else if(act==='job') startJob();
     else if(act==='taxi') startTaxi();
