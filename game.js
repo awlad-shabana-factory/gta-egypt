@@ -1924,7 +1924,7 @@ function addVehicle(model,x,z,heading,opts){
   opts=opts||{};
   const v={obj:model.group,wheels:model.wheels,type:model.type,len:model.len,wid:model.wid,
     heading:heading,speed:0,maxSpeed:opts.maxSpeed||22,ai:opts.ai||false,lane:opts.lane||0,
-    parked:!!opts.parked,wheelSpin:0,dir:1,cruise:opts.maxSpeed||22};
+    parked:!!opts.parked,wheelSpin:0,dir:1,cruise:opts.maxSpeed||22,hp:100};
   model.group.position.set(x,0,z);
   model.group.rotation.y=heading;
   world.add(model.group);
@@ -2174,6 +2174,25 @@ const peds=[];
     world.add(p.group);
     peds.push({p:p,dir:Math.random()<0.5?1:-1,speed:rnd(0.8,1.7),z:p.group.position.z,phase:rnd(0,10)});
   }
+})();
+
+/* p65: the mechanic - «الأسطى سيد» repairs the car you last drove for 200 EGP */
+const MECH=(function(){
+  const p=makePerson({shirt:0x2f6fb5,pants:0x2b2b30,skin:0xb57a4e});
+  p.group.position.set(27,0.26,10.4);
+  p.group.rotation.y=-Math.PI/2;
+  world.add(p.group);
+  const o={p:p,dir:0,speed:0,z:10.4,phase:0,role:'mech',chatCool:20};
+  peds.push(o);
+  const tireMat=new THREE.MeshStandardMaterial({color:0x1b1b1e,roughness:0.95});
+  for(let i=0;i<3;i++){
+    const t=new THREE.Mesh(new THREE.TorusGeometry(0.33,0.13,8,14),tireMat);
+    t.rotation.x=Math.PI/2; t.position.set(25.5,0.14+i*0.27,10.6); world.add(t);
+  }
+  const box=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.34,0.36),
+    new THREE.MeshStandardMaterial({color:0xb03a2e,roughness:0.7}));
+  box.position.set(28.3,0.17,10.7); world.add(box);
+  return o;
 })();
 
 /* p42: people who actually wait for the light and cross at the crossing */
@@ -2499,6 +2518,7 @@ function toggleVehicle(){
   Sound.init();
   if(state.driving){
     const v=state.driving;
+    state.lastVeh=v;
     state.driving=null;
     const side=Math.cos(v.heading)>=0?1:-1;
     player.pos.set(v.obj.position.x+side*2.0, 0, v.obj.position.z+(side>0?-1.6:1.6));
@@ -2871,6 +2891,28 @@ function updatePlayer(dt){
   }
 }
 
+let carSmoke=null;
+function updateCarSmoke(v,dt){
+  if(!carSmoke){
+    if(v.hp>=50) return;
+    const c=document.createElement('canvas'); c.width=c.height=64;
+    const g=c.getContext('2d');
+    const gr=g.createRadialGradient(32,32,2,32,32,31);
+    gr.addColorStop(0,'rgba(52,52,56,0.95)'); gr.addColorStop(1,'rgba(52,52,56,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(32,32,31,0,7); g.fill();
+    const tex=new THREE.CanvasTexture(c);
+    carSmoke=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,opacity:0}));
+    carSmoke.scale.set(3.6,3.6,1);
+    world.add(carSmoke);
+  }
+  const dead=v.hp<=0;
+  const k=dead?1:clamp((50-v.hp)/50,0,1);
+  const t=performance.now()*0.004;
+  carSmoke.position.set(v.obj.position.x+Math.sin(v.heading)*1.0, 1.35+0.16*Math.sin(t*2),
+                       v.obj.position.z+Math.cos(v.heading)*1.1);
+  carSmoke.material.opacity=k*(0.55+0.2*Math.sin(t*3));
+  carSmoke.visible=k>0.01;
+}
 function updateDriving(dt){
   const v=state.driving;
   const throttle=-state.joy.y;
@@ -2882,7 +2924,8 @@ function updateDriving(dt){
   if(th>0) v.speed+=th*10.5*dt;
   else if(th<0) v.speed+=th*9.5*dt;
   else v.speed*=1-0.85*dt;
-  v.speed=clamp(v.speed,-7,v.maxSpeed);
+  const hpK=v.hp>=50?1:(v.hp<=0?0.42:0.42+0.58*(v.hp/50));
+  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK);
   const turn=1.35*clamp(Math.abs(v.speed)/7,0,1);
   v.heading-=steer*turn*dt*Math.sign(v.speed||1);
   const nx=v.obj.position.x+Math.sin(v.heading)*v.speed*dt;
@@ -2894,9 +2937,17 @@ function updateDriving(dt){
     v.obj.position.x=clamp(nx,-195,195);
     v.obj.position.z=clamp(nz,-195,195);
   } else {
+    const imp=Math.abs(v.speed);
     v.speed*=-0.18;
     if(Math.abs(v.speed)<0.6) v.speed=0;
+    if(imp>8){
+      const wasFine=v.hp;
+      v.hp=Math.max(0,v.hp-(imp-8)*2.4);
+      if(wasFine>0&&v.hp<=0) showZone('العربية باظت — كلم الأسطى سيد يصلّحها');
+      else if(wasFine>=50&&v.hp<50) showZone('العربية بقت تعبانة — الأسطى سيد بيصلّح');
+    }
   }
+  updateCarSmoke(v,dt);
   v.obj.rotation.y=v.heading;
   v.wheelSpin+=v.speed*dt/0.36;
   for(const w of v.wheels) w.rotation.x=v.wheelSpin;
@@ -3574,6 +3625,7 @@ function showTalk(who,line){
 }
 function talkToPed(o){
   if(!o) return false;
+  if(o.role==='mech') return talkMech(o);
   const t=pick(TALK_LINES);
   showTalk(t.who,t.line);
   bubble(o.p.group.position.x,2.35,o.p.group.position.z,t.line);
@@ -3584,6 +3636,40 @@ function talkToPed(o){
     startJob();
     showZone('الراجل طلب توصيلة — العلامة الصفرا على الخريطة');
   }
+  return true;
+}
+/* p65: the mechanic repairs the last car you drove, for 200 EGP */
+function talkMech(o){
+  const pos=o.p.group.position;
+  let v=state.lastVeh;
+  if(!v||v.hp>=99.5){
+    v=null;
+    for(const c of vehicles){
+      if(c.hp<99.5 && Math.hypot(c.obj.position.x-player.pos.x,c.obj.position.z-player.pos.z)<14){ v=c; break; }
+    }
+  }
+  if(!v){
+    showTalk('الأسطى سيد — ميكانيكي','عربيتك زي الفل يا باشا، لو خبطتها هاتها هنا');
+    bubble(pos.x,2.35,pos.z,'عربيتك زي الفل يا باشا');
+    if(o.p&&o.p.acts) playAct(o.p,'idle');
+    o.chatCool=16;
+    return true;
+  }
+  if(state.money<200){
+    showTalk('الأسطى سيد — ميكانيكي','تصليحها بـ٢٠٠ ج.م، وانت معاكش. ارجع لما تجيب');
+    bubble(pos.x,2.35,pos.z,'٢٠٠ ج.م يا باشا ومش معاك');
+    if(o.p&&o.p.acts) playAct(o.p,'idle');
+    o.chatCool=16;
+    return true;
+  }
+  state.money-=200;
+  v.hp=100;
+  updateHUD();
+  Sound.paper();
+  showTalk('الأسطى سيد — ميكانيكي','خلصت، شغّل وامشي على مهلك');
+  bubble(pos.x,2.35,pos.z,'خلصت يا باشا، على مهلك بقى');
+  showZone('الأسطى صلّح العربية — ٢٠٠ ج.م');
+  o.chatCool=16;
   return true;
 }
 function updateTalk(dt){
@@ -3964,4 +4050,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
