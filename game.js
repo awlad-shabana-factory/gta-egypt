@@ -141,10 +141,17 @@ function fitModel(src,opt){
 /* --- clone materials per instance and repaint the brightest (paint) material --- */
 function paintTint(obj,hex){
   const mats=[];
+  /* p53: one clone per SOURCE material, not per mesh. Cloning per mesh gave a car 12
+     different material instances, so nothing could ever be merged and the whole body
+     cost 12 draw calls instead of 2-3. */
+  const cache={};
   obj.traverse(function(o){
     if(!o.isMesh||!o.material) return;
     const src=Array.isArray(o.material)?o.material:[o.material];
-    const cl=src.map(function(m){ const c=m.clone(); mats.push(c); return c; });
+    const cl=src.map(function(m){
+      if(cache[m.uuid]) return cache[m.uuid];
+      const c=m.clone(); cache[m.uuid]=c; mats.push(c); return c;
+    });
     o.material=(cl.length===1)?cl[0]:cl;
   });
   if(hex!==undefined && hex!==null){
@@ -1804,6 +1811,43 @@ function makeTuktuk(){
   return makeTuktukProc();
 }
 
+/* p53: every vehicle is 15-30 little meshes (body, glass, trims, lights, plate, wheels).
+   They never move relative to the car, so collapse them into one mesh per material at
+   build time and keep only the wheels loose. Same picture, a fraction of the draw calls -
+   the Intel HD 4400 in Islam's laptop is draw-call bound, not triangle bound. */
+function mergeVehicle(grp,wheels){
+  const prot=new Set();
+  (wheels||[]).forEach(function(w){ w.traverse(function(o){ prot.add(o); }); });
+  grp.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(grp.matrixWorld).invert();
+  const buckets={};
+  grp.traverse(function(o){
+    if(!o.isMesh||o.isSkinnedMesh||prot.has(o)||o.visible===false||o.userData.noMerge) return;
+    if(!o.material||Array.isArray(o.material)) return;
+    const g=o.geometry;
+    if(!g||!g.attributes||!g.attributes.position) return;
+    const attrs=Object.keys(g.attributes).sort().join(',')+'|'+(g.index?'i':'n');
+    const key=o.material.uuid+'|'+attrs+'|'+(o.castShadow?1:0)+'|'+(o.receiveShadow?1:0);
+    const rel=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);
+    const b=buckets[key]||(buckets[key]={mat:o.material,cast:!!o.castShadow,recv:!!o.receiveShadow,parts:[],objs:[]});
+    b.parts.push({g:g,m:rel}); b.objs.push(o);
+  });
+  let saved=0;
+  for(const key in buckets){
+    const b=buckets[key];
+    if(b.parts.length<2) continue;
+    let mg=null;
+    try{ mg=mergeGeometries(b.parts.map(function(p){ const c=p.g.clone(); c.applyMatrix4(p.m); return c; }),false); }catch(e){ mg=null; }
+    if(!mg) continue;
+    const mesh=new THREE.Mesh(mg,b.mat);
+    mesh.castShadow=b.cast; mesh.receiveShadow=b.recv; mesh.matrixAutoUpdate=false;
+    grp.add(mesh);
+    for(const o of b.objs){ if(o.parent) o.parent.remove(o); }
+    saved+=b.objs.length-1;
+  }
+  return saved;
+}
+
 const vehicles=[];
 function addVehicle(model,x,z,heading,opts){
   opts=opts||{};
@@ -1813,6 +1857,7 @@ function addVehicle(model,x,z,heading,opts){
   model.group.position.set(x,0,z);
   model.group.rotation.y=heading;
   world.add(model.group);
+  try{ PERF.vMerged=(PERF.vMerged||0)+mergeVehicle(model.group,model.wheels); }catch(e){ console.warn('vehicle merge failed',e); }
   vehicles.push(v);
   return v;
 }
