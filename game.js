@@ -1924,7 +1924,7 @@ function addVehicle(model,x,z,heading,opts){
   opts=opts||{};
   const v={obj:model.group,wheels:model.wheels,type:model.type,len:model.len,wid:model.wid,
     heading:heading,speed:0,maxSpeed:opts.maxSpeed||22,ai:opts.ai||false,lane:opts.lane||0,
-    parked:!!opts.parked,wheelSpin:0,dir:1,cruise:opts.maxSpeed||22,hp:100};
+    parked:!!opts.parked,wheelSpin:0,dir:1,cruise:opts.maxSpeed||22,hp:100,fuel:100};
   model.group.position.set(x,0,z);
   model.group.rotation.y=heading;
   world.add(model.group);
@@ -2194,6 +2194,62 @@ const MECH=(function(){
   box.position.set(28.3,0.17,10.7); world.add(box);
   return o;
 })();
+
+/* p66: بنزينة - fuel station at the kerb */
+const STATION={x:-100,z:9.6};
+(function(){
+  const white=new THREE.MeshStandardMaterial({color:0xe9e6df,roughness:0.85});
+  const red=new THREE.MeshStandardMaterial({color:0xc0392b,roughness:0.7});
+  const dark=new THREE.MeshStandardMaterial({color:0x24262b,roughness:0.8});
+  const pad=new THREE.Mesh(new THREE.BoxGeometry(9,0.12,5),
+    new THREE.MeshStandardMaterial({color:0x9a9a92,roughness:0.95}));
+  pad.position.set(STATION.x,0.06,STATION.z+0.6); world.add(pad);
+  for(const dx of [-4,4]) for(const dz of [-1.6,2.6]){
+    const c=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,3.5,8),dark);
+    c.position.set(STATION.x+dx,1.75,STATION.z+dz); world.add(c);
+  }
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(9.6,0.28,5.6),white);
+  roof.position.set(STATION.x,3.62,STATION.z+0.5); world.add(roof);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(9.6,0.16,5.7),red);
+  stripe.position.set(STATION.x,3.42,STATION.z+0.5); world.add(stripe);
+  for(const dx of [-1.7,1.7]){
+    const pump=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.5,0.5),red);
+    pump.position.set(STATION.x+dx,0.87,STATION.z-1.2); world.add(pump);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.44,0.44),dark);
+    head.position.set(STATION.x+dx,1.78,STATION.z-1.2); world.add(head);
+  }
+  const c2=cv(256,96), g2=c2.getContext('2d');
+  g2.fillStyle='#0f2f22'; g2.fillRect(0,0,256,96);
+  g2.strokeStyle='#8bd45a'; g2.lineWidth=6; g2.strokeRect(4,4,248,88);
+  g2.fillStyle='#ffffff'; g2.font='700 44px Cairo, Tahoma, sans-serif';
+  g2.textAlign='center'; g2.textBaseline='middle';
+  g2.fillText('بنزينة',128,38);
+  g2.fillStyle='#8bd45a'; g2.font='700 22px Cairo, Tahoma, sans-serif';
+  g2.fillText('تعاون',128,72);
+  const tex=new THREE.CanvasTexture(c2);
+  const mat=new THREE.MeshBasicMaterial({map:tex});
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(2.8,1.05),mat);
+  board.rotation.y=Math.PI;
+  board.position.set(STATION.x,4.6,STATION.z-2.2); world.add(board);
+  const board2=new THREE.Mesh(new THREE.PlaneGeometry(2.8,1.05),mat);
+  board2.position.set(STATION.x,4.6,STATION.z+3.3); world.add(board2);
+})();
+function nearFuel(){
+  const v=state.driving; if(!v) return false;
+  return Math.hypot(v.obj.position.x-STATION.x, v.obj.position.z-STATION.z)<8.5 && Math.abs(v.speed)<7;
+}
+function refuel(){
+  const v=state.driving; if(!v) return false;
+  if(v.fuel>=99.5){ showZone('التانك مليان يا باشا'); return true; }
+  const need=Math.max(30,Math.ceil((100-v.fuel)*1.2));
+  if(state.money<need){ showZone('معاكش '+need+' ج.م للبنزين'); return true; }
+  state.money-=need;
+  v.fuel=100; v.fuelWarned=false;
+  updateHUD(); Sound.paper();
+  showZone('فوّلت العربية — '+need+' ج.م');
+  bubble(v.obj.position.x,2.3,v.obj.position.z,'اتفضل يا باشا، تانك مليان');
+  return true;
+}
 
 /* p42: people who actually wait for the light and cross at the crossing */
 const crossers=[];
@@ -2529,6 +2585,7 @@ function toggleVehicle(){
     state.camDist=7.2;
     $('bCar').textContent='اركب';
     $('speedo').style.display='none';
+    if(elFuelWrap) elFuelWrap.classList.remove('on');
   } else {
     const v=nearestVehicle();
     if(!v) return;
@@ -2765,6 +2822,10 @@ function drawMinimap(){
   // shop
   mctx.fillStyle='#e01127';
   mctx.fillRect(tx(SHOP.x0),tz(SHOP.z0),(SHOP.x1-SHOP.x0)*MSCALE,(SHOP.z1-SHOP.z0)*MSCALE);
+  // fuel station
+  mctx.fillStyle='#2f9e6f';
+  mctx.beginPath(); mctx.arc(tx(STATION.x),tz(STATION.z),4.4,0,6.283); mctx.fill();
+  mctx.strokeStyle='#ffffff'; mctx.lineWidth=1.2; mctx.stroke();
   // cars
   mctx.fillStyle='#e8e8e8';
   for(const v of vehicles){
@@ -2796,6 +2857,7 @@ function drawMinimap(){
 
 /* ================= HUD ================= */
 const elPrompt=$('prompt'), elZone=$('zone'), elSpd=$('spd'), elHelp=$('bHelp');
+const elFuelWrap=$('fuelwrap'), elFuelBar=$('fuelbar');
 const elTalk=$('talk'), elTalkWho=$('talkWho'), elTalkLine=$('talkLine');
 let zoneTimer=0;
 function showZone(text){
@@ -2925,7 +2987,12 @@ function updateDriving(dt){
   else if(th<0) v.speed+=th*9.5*dt;
   else v.speed*=1-0.85*dt;
   const hpK=v.hp>=50?1:(v.hp<=0?0.42:0.42+0.58*(v.hp/50));
-  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK);
+  const fuelK=v.fuel<=0?0.3:1;
+  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK*fuelK);
+  v.fuel=Math.max(0,v.fuel-Math.abs(v.speed)*dt*0.05);
+  if(v.fuel<=0&&!v.fuelWarned){ v.fuelWarned=true; showZone('العربية خلص بنزين — فوّلها من البنزينة'); }
+  else if(v.fuel<20&&v.fuel>0&&!v.fuelWarned){ v.fuelWarned=true; showZone('البنزين على الآخر — البنزينة على الشمال'); }
+  if(elFuelWrap){ elFuelWrap.classList.add('on'); elFuelBar.style.width=Math.max(0,Math.min(100,v.fuel))+'%'; }
   const turn=1.35*clamp(Math.abs(v.speed)/7,0,1);
   v.heading-=steer*turn*dt*Math.sign(v.speed||1);
   const nx=v.obj.position.x+Math.sin(v.heading)*v.speed*dt;
@@ -3678,6 +3745,7 @@ function updateTalk(dt){
 
 function interact(){
   if(!state.playing) return;
+  if(state.driving && nearFuel()){ refuel(); return; }
   if(state.event && !state.driving){
     const d=Math.hypot(player.pos.x-state.event.x, player.pos.z-state.event.z);
     if(d<4.6){ resolveStreetEvent(); return; }
@@ -3938,6 +4006,7 @@ function tick(dt){
     const ev=state.event, evD=ev?Math.hypot(player.pos.x-ev.x,player.pos.z-ev.z):999;
     if(ev && evD<6){
       elPrompt.style.display='block'; elPrompt.textContent=ev.hint+' — اضغط E';
+      elHelp.textContent='ساعد';
       elHelp.classList.add('on');
     } else if(cart && !state.job){
       elPrompt.style.display='block'; elPrompt.textContent='اطلب توصيلة فول';
@@ -3949,7 +4018,11 @@ function tick(dt){
       elPrompt.style.display='block'; elPrompt.textContent='اتكلم مع الراجل — اضغط E';
       elHelp.classList.add('on');
     } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
-  } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
+  } else if(state.playing&&state.driving&&nearFuel()){
+    elPrompt.style.display='block'; elPrompt.textContent='فوّل العربية — اضغط E';
+    elHelp.textContent='فوّل';
+    elHelp.classList.add('on');
+  } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); elHelp.textContent='ساعد'; }
 
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
 
@@ -4050,4 +4123,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
