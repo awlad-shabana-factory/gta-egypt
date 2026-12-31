@@ -127,6 +127,25 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
 #perfBtn.on{background:#1f7a4d;border-color:#8ee06a;color:#eaffef}
 #fps{position:absolute;top:calc(132px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));
   font-weight:900;font-size:12px;color:#8ee06a;text-shadow:0 2px 4px #000;display:none}
+#diagBtn{margin-top:6px;padding:8px 22px;border-radius:24px;font-family:inherit;font-weight:900;font-size:12px;
+  background:rgba(255,255,255,.06);color:#cfd6e4;border:1.5px solid rgba(255,255,255,.22)}
+#diagSmall{position:absolute;top:calc(150px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));
+  pointer-events:auto;padding:5px 10px;border-radius:12px;font-family:inherit;font-weight:900;font-size:11px;
+  background:rgba(10,12,18,.55);color:#cfd6e4;border:1px solid rgba(255,255,255,.25)}
+#diag{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;
+  background:rgba(4,6,11,.86);padding:18px}
+#diag .box{max-width:420px;width:100%;max-height:calc(100% - 10px);overflow:auto;
+  background:#0d1220;border:1.5px solid rgba(255,215,94,.5);
+  border-radius:16px;padding:16px 18px;text-align:right;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+#diag h3{color:#ffd75e;font-size:16px;font-weight:900;margin-bottom:10px}
+#diag .row{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;line-height:1.9;
+  border-bottom:1px dashed rgba(255,255,255,.08)}
+#diag .sub{margin-top:8px;font-size:11px;color:#8d97ab;line-height:1.7}
+#diag .row b{color:#8ee06a;font-weight:900;white-space:nowrap}
+#diag .k{color:#aab4c6}
+#diag .hintline{margin-top:10px;font-size:11.5px;color:#ffb86b;font-weight:700;text-align:center}
+#diag button{margin-top:12px;width:100%;padding:11px;border-radius:12px;border:0;font-family:inherit;
+  font-weight:900;font-size:14px;background:linear-gradient(#ffd75e,#e79f12);color:#1a1000}
 #creditsBtn{background:none;border:0;color:#8d97ab;font-family:inherit;font-size:12px;
   text-decoration:underline;margin-top:2px;pointer-events:auto}
 @media (orientation:portrait) and (max-height:1000px){
@@ -144,6 +163,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
   #start h1{font-size:26px}
   #start p{font-size:11px;line-height:1.7;max-width:420px}
   #play{padding:12px 44px;font-size:17px;margin-top:6px}
+  #diag .box{padding:10px 14px}
+  #diag h3{font-size:14px;margin-bottom:5px}
+  #diag .row{font-size:11px;line-height:1.7}
+  #diag .hintline{margin-top:6px;font-size:10.5px}
+  #diag button{margin-top:7px;padding:8px;font-size:12.5px}
+  #diagSmall{top:calc(120px + env(safe-area-inset-top))}
 }
 </style>
 </head>
@@ -152,6 +177,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
 
 <div id="ui">
   <div class="hud" id="fps">0 FPS</div>
+  <button class="hud" id="diagSmall">قياس</button>
   <div class="hud" id="mapwrap"><canvas id="map" width="232" height="232"></canvas></div>
 
   <div class="hud" id="topright">
@@ -184,6 +210,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
   <div id="loadbar"><i></i></div>
   <button id="play" disabled>بيتحمّل...</button>
   <button id="perfBtn">وضع الأداء</button>
+  <button id="diagBtn">تقرير الأداء</button>
   <button id="creditsBtn">الحقوق والتراخيص (Credits)</button>
 </div>
 <div id="hint">من صنع أولاد شبانة</div>
@@ -221,6 +248,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
   <div class="ph">📱</div>
   <b>لف الموبايل بالعرض</b>
   <span>Rotate your phone to landscape</span>
+</div>
+<div id="diag">
+  <div class="box">
+    <h3>تقرير الأداء</h3>
+    <div id="diagRows"></div>
+    <div class="hintline">صوّر الشاشة دي وابعتها</div>
+    <button id="diagClose">قفل</button>
+  </div>
 </div>
 <div id="dbg"></div>
 

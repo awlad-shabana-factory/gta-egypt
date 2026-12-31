@@ -245,7 +245,7 @@ function photoMat(id,repX,repY,tint,rough,metal){
   if(!p||!p.d) return null;
   const d=p.d.clone();
   d.wrapS=d.wrapT=THREE.RepeatWrapping; d.repeat.set(repX,repY);
-  d.colorSpace=THREE.SRGBColorSpace; d.anisotropy=4; d.needsUpdate=true;
+  d.colorSpace=THREE.SRGBColorSpace; d.anisotropy=PERF.level>=1?1:4; d.needsUpdate=true;
   const m=new THREE.MeshStandardMaterial({map:d,color:(tint===undefined?0xffffff:tint),
     roughness:(rough===undefined?0.9:rough), metalness:(metal===undefined?0.03:metal)});
   if(p.n){
@@ -3370,6 +3370,47 @@ function updatePhase2(dt){
   if(hudTick>0.25){ hudTick=0; updateHUD(); }
 }
 
+/* ================= p54: performance report the player can screenshot ================= */
+function perfReport(){
+  const ft=PERF.ft||[];
+  let fps5='—', worst='—', slow=0;
+  if(ft.length>2){
+    let sum=0, n=0;
+    for(let i=ft.length-1;i>=0&&sum<5000;i--){ sum+=ft[i]; n++; }
+    fps5=Math.round(n*1000/Math.max(sum,1));
+    let mx=0;
+    for(let i=Math.max(0,ft.length-600);i<ft.length;i++){ if(ft[i]>mx) mx=ft[i]; if(ft[i]>50) slow++; }
+    worst=Math.round(mx);
+  }
+  const R=renderer.info.render;
+  const gpu=(PERF.gpu||(function(){ try{ const gl=renderer.getContext(); const e=gl.getExtension('WEBGL_debug_renderer_info'); return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):'unknown'; }catch(e){ return 'unknown'; } })()||'unknown');
+  const tierName=PERF.level===2?'خفيف جدًا':(PERF.level===1?'متوسط (أداء)':'كامل');
+  const rows=[
+    ['الوضع', tierName+' · دقة '+renderer.getPixelRatio().toFixed(2)],
+    ['FPS (آخر ٥ ثواني)', String(fps5)],
+    ['أبطأ فريم', worst+' مللي'],
+    ['فريمات أبطأ من ٥٠ مللي', String(slow)],
+    ['رحلات الرسم', String(R.calls)],
+    ['المثلثات', R.triangles.toLocaleString('en-US')],
+    ['الكرت', String(gpu).replace(/[()]/g,' ').replace(/^\s*ANGLE\s*/,'').replace(/\s+/g,' ').trim().slice(0,52)]
+  ];
+  const box=$('diagRows');
+  if(box) box.innerHTML=rows.map(function(r){ return '<div class="row"><span class="k">'+r[0]+'</span><b>'+r[1]+'</b></div>'; }).join('')
+    +'<div class="sub">الشاشة '+window.innerWidth+'×'+window.innerHeight+' · '+traffic.length+' عربيات · '+peds.length+' ماشي · الاختيار: '+(PERF.why||'—')+'</div>';
+}
+function openDiag(){
+  perfReport();
+  const d=$('diag'); if(d) d.style.display='flex';
+}
+(function(){
+  const db=$('diagBtn'), ds=$('diagSmall'), dc=$('diagClose');
+  if(db) db.addEventListener('click',openDiag);
+  if(ds) ds.addEventListener('click',openDiag);
+  if(dc) dc.addEventListener('click',function(){ const d=$('diag'); if(d) d.style.display='none'; });
+  window.addEventListener('keydown',function(e){ if(e.key==='F8'||e.key==='p'||e.key==='P'){ openDiag(); } });
+})();
+window.__perfReport=perfReport;
+
 /* ================= loop ================= */
 const clock=new THREE.Clock();
 let frameCount=0;
@@ -3453,6 +3494,11 @@ function animate(){
   if(window.__manual) return;
   /* real wall-clock fps: dt below is clamped, so it cannot be used for this */
   const now=performance.now();
+  /* p54: keep the last ~10s of real frame times so the player can hand us numbers */
+  const fms=PERF.lastNow?now-PERF.lastNow:16.7;
+  PERF.lastNow=now;
+  if(!PERF.ft) PERF.ft=[];
+  PERF.ft.push(fms); if(PERF.ft.length>600) PERF.ft.shift();
   PERF.frames=(PERF.frames||0)+1;
   if(!PERF.t0) PERF.t0=now;
   if(now-PERF.t0>=500){
