@@ -3653,19 +3653,22 @@ function clearFootCops(){
   footCops.length=0;
 }
 function updateFootCops(dt){
-  if(state.stars<2){ if(footCops.length) clearFootCops(); return; }
-  const want=Math.min(2,state.stars-1);
+  if(state.stars<1){ if(footCops.length) clearFootCops(); return; }
+  const want=Math.min(2,state.stars);
   while(footCops.length<want) spawnFootCop();
   for(const f of footCops){
     const p2=f.ch.group.position;
     const dx=player.pos.x-p2.x, dz=player.pos.z-p2.z;
     const d=Math.hypot(dx,dz)||1;
     if(d>1.4){
-      f.speed=lerp(f.speed,3.6,Math.min(1,dt*3));
+      f.speed=lerp(f.speed,3.9,Math.min(1,dt*3));
       p2.x+=dx/d*f.speed*dt;
       p2.z+=dz/d*f.speed*dt;
       f.ch.group.rotation.y=Math.atan2(dx,dz);
       playAct(f.ch,'run');
+      /* p63: the cop on foot shouts at you as he closes in */
+      f.shoutCool=(f.shoutCool||0)-dt;
+      if(d<15 && f.shoutCool<=0){ f.shoutCool=rnd(6,11); bubble(p2.x,2.0,p2.z,pick(COP_RAM_LINES)); }
     } else {
       f.speed=0;
       playAct(f.ch,'idle');
