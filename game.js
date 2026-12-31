@@ -113,7 +113,6 @@ function loadGLB(k,url){
   });
 }
 await Promise.all(Object.keys(ASSET).map(function(k){ return loadGLB(k,ASSET[k]); }));
-(function(){ const lb=document.querySelector('#loadbar'); if(lb) lb.style.display='none'; })();
 document.title='S1';
 
 /* --- fit any loaded model: rotate long axis to Z, scale, sit on ground --- */
@@ -3482,4 +3481,10 @@ if(new URLSearchParams(location.search).has('auto')){
 }
 
 boot();
+/* the page shows «بيتحمّل...» until the world is actually built and booted */
+(function(){
+  const lb=document.querySelector('#loadbar'); if(lb) lb.style.display='none';
+  const pb=document.getElementById('play');
+  if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
+})();
 window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
