@@ -1235,12 +1235,14 @@ function makePerson(opt){
   const mShoe=new THREE.MeshStandardMaterial({color:shoeCol,roughness:0.7});
   const mHair=new THREE.MeshStandardMaterial({color:opt.hair!==undefined?opt.hair:0x171310,roughness:0.95});
 
-  const torsoMats=[mShirt,mShirt,mShirt,mShirt,mShirt,mShirt];
+  /* p57: a box with an array of 6 identical materials draws 6 calls. Only the hoodie
+     really needs a per-face material, so everyone else gets one. */
+  let torsoMat=mShirt;
   if(opt.hoodie){
     const hm=new THREE.MeshStandardMaterial({map:hoodieTex,roughness:0.92});
-    torsoMats[4]=hm; torsoMats[5]=hm;
+    torsoMat=[mShirt,mShirt,mShirt,mShirt,hm,hm];
   }
-  const torso=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.62,0.26),torsoMats);
+  const torso=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.62,0.26),torsoMat);
   torso.position.y=1.18; torso.castShadow=true; g.add(torso);
   // hips
   const hips=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.2,0.24),mPants);
@@ -1285,6 +1287,35 @@ function makePerson(opt){
   const blob=new THREE.Mesh(new THREE.CircleGeometry(0.36,12),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.28,depthWrite:false}));
   blob.rotation.x=-Math.PI/2; blob.position.y=0.02; g.add(blob);
 
+  /* p57: bake everything that never moves relative to the body into one mesh per
+     material. The swinging limbs, the torso (it turns) and the contact shadow stay. */
+  (function mergeBody(){
+    const keep=new Set([torso,larm,rarm,lleg,rleg,blob]);
+    const buckets={};
+    for(const ch of g.children.slice()){
+      if(!ch.isMesh||keep.has(ch)) continue;
+      const m=ch.material;
+      if(!m||Array.isArray(m)||m.transparent) continue;
+      (buckets[m.uuid]=buckets[m.uuid]||{mat:m,list:[]}).list.push(ch);
+    }
+    for(const k in buckets){
+      const b=buckets[k];
+      if(b.list.length<2) continue;
+      const geos=[];
+      let ok=true;
+      for(const o of b.list){
+        try{ o.updateMatrix(); const gg=o.geometry.clone(); gg.applyMatrix4(o.matrix); geos.push(gg); }catch(e){ ok=false; break; }
+      }
+      if(!ok) continue;
+      let mg=null;
+      try{ mg=mergeGeometries(geos,false); }catch(e){ mg=null; }
+      if(!mg) continue;
+      const mesh=new THREE.Mesh(mg,b.mat);
+      mesh.castShadow=b.list[0].castShadow; mesh.receiveShadow=b.list[0].receiveShadow;
+      g.add(mesh);
+      for(const o of b.list) g.remove(o);
+    }
+  })();
   return {group:g,parts:{larm,rarm,lleg,rleg,torso,head},abaya:opt.abaya!==undefined};
 }
 function walkPerson(p,t,speed){
