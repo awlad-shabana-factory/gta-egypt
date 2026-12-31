@@ -2776,6 +2776,7 @@ function drawMinimap(){
 
 /* ================= HUD ================= */
 const elPrompt=$('prompt'), elZone=$('zone'), elSpd=$('spd'), elHelp=$('bHelp');
+const elTalk=$('talk'), elTalkWho=$('talkWho'), elTalkLine=$('talkLine');
 let zoneTimer=0;
 function showZone(text){
   elZone.textContent=text; elZone.style.opacity='1'; zoneTimer=3.2;
@@ -3542,6 +3543,53 @@ function updateStreetEvents(dt){
   if(state.evTimer<=0) spawnStreetEvent();
 }
 
+/* ================= p64: talk to people in the street ================= */
+const TALK_LINES=[
+  {who:'عم صابر — سواق ميكروباص', line:'الشارع ده ما بيسكتش، من الفجر للفجر'},
+  {who:'أم خميس — بائعة عيش', line:'خد رغيف يا ابني، إنت شكلك جعان'},
+  {who:'شعبان — صبي المحل', line:'أولاد شبانة عندهم بسبوسة تخلي الواحد ينسى اسمه'},
+  {who:'مهندس طارق', line:'المرور هنا مزنوق، خد بالك من الإشارة'},
+  {who:'حسن — توك توك', line:'التوك توك بيدخل كل حتة، مش زي العربيات'},
+  {who:'أستاذ رمضان', line:'لو البوليس شافك بتجري، النجوم بتزيد واحدة واحدة'},
+  {who:'بنت الجيران', line:'مفيش حاجة أحلى من كورنيش بالليل'},
+  {who:'عم رجب — قهوجي', line:'شاي وقهوة على حسابي، المرة الجاية ادفع'},
+  {who:'طالب في الثانوي', line:'أنا مستني الميكروباص من الصبح، مش بيجي'},
+  {who:'ست نجاة', line:'ربنا يستر، الشارع بقى فيه حوادث كتير'}
+];
+let talkTimer=0;
+function nearestPed(){
+  let best=null, bd=6.25;
+  for(const o of peds){
+    const dx=o.p.group.position.x-player.pos.x, dz=o.p.group.position.z-player.pos.z;
+    const d2=dx*dx+dz*dz;
+    if(d2<bd){ bd=d2; best=o; }
+  }
+  return best;
+}
+function showTalk(who,line){
+  elTalkWho.textContent=who;
+  elTalkLine.textContent=line;
+  elTalk.style.display='block';
+  talkTimer=5.0;
+}
+function talkToPed(o){
+  if(!o) return false;
+  const t=pick(TALK_LINES);
+  showTalk(t.who,t.line);
+  bubble(o.p.group.position.x,2.35,o.p.group.position.z,t.line);
+  if(o.p && o.p.acts) playAct(o.p,'idle');
+  o.chatCool=16;
+  /* one in three people has a delivery errand for you */
+  if(!state.job && Math.random()<0.34){
+    startJob();
+    showZone('الراجل طلب توصيلة — العلامة الصفرا على الخريطة');
+  }
+  return true;
+}
+function updateTalk(dt){
+  if(talkTimer>0){ talkTimer-=dt; if(talkTimer<=0) elTalk.style.display='none'; }
+}
+
 function interact(){
   if(!state.playing) return;
   if(state.event && !state.driving){
@@ -3549,6 +3597,8 @@ function interact(){
     if(d<4.6){ resolveStreetEvent(); return; }
   }
   if(nearFoalCart() && !state.job) startFoalJob();
+  if(nearestVehicle()){ toggleVehicle(); return; }
+  if(talkToPed(nearestPed())) return;
 }
 
 function updateJob(){
@@ -3687,6 +3737,7 @@ function updatePhase2(dt){
     updateBubbles(dt);
     updateJob();
     updateStreetEvents(dt);
+    updateTalk(dt);
     updateShopUI();
   }catch(e){ fatal('P2: '+(e&&e.message||e)); }
   hudTick+=dt;
@@ -3807,7 +3858,10 @@ function tick(dt){
       elHelp.classList.add('on');
     } else if(nv){
       elPrompt.style.display='block'; elPrompt.textContent='اركب '+(nv.type==='tuktuk'?'التوك توك':(nv.type==='microbus'?'الميكروباص':'العربية'));
-      elHelp.classList.remove('on');
+      elHelp.classList.add('on');
+    } else if(nearestPed()){
+      elPrompt.style.display='block'; elPrompt.textContent='اتكلم مع الراجل — اضغط E';
+      elHelp.classList.add('on');
     } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
   } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
 
@@ -3910,4 +3964,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
