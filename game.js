@@ -2334,6 +2334,7 @@ $('bCar').addEventListener('pointerdown',function(e){ e.preventDefault(); toggle
 if($('prompt')) $('prompt').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(); });
 $('bCam').addEventListener('pointerdown',function(e){ e.preventDefault(); state.camDist = state.camDist>8?3.6:(state.camDist>6?9.2:7.2); });
+$('bHelp').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 
 /* ================= audio ================= */
 const Sound={
@@ -2730,6 +2731,17 @@ function drawMinimap(){
     if(x+w<0||y+h<0||x>MAPW||y>MAPW) continue;
     mctx.fillRect(x,y,w,h);
   }
+  // street event
+  if(state.event){
+    const ex=tx(state.event.x), ey=tz(state.event.z);
+    if(ex>-12&&ey>-12&&ex<MAPW+12&&ey<MAPW+12){
+      const pl=3.2+1.1*Math.sin(performance.now()/220);
+      mctx.strokeStyle='#ffd24f'; mctx.lineWidth=2;
+      mctx.beginPath(); mctx.arc(ex,ey,pl+2.6,0,6.283); mctx.stroke();
+      mctx.fillStyle='#ff5a10';
+      mctx.beginPath(); mctx.arc(ex,ey,3.0,0,6.283); mctx.fill();
+    }
+  }
   // shop
   mctx.fillStyle='#e01127';
   mctx.fillRect(tx(SHOP.x0),tz(SHOP.z0),(SHOP.x1-SHOP.x0)*MSCALE,(SHOP.z1-SHOP.z0)*MSCALE);
@@ -2763,7 +2775,7 @@ function drawMinimap(){
 }
 
 /* ================= HUD ================= */
-const elPrompt=$('prompt'), elZone=$('zone'), elSpd=$('spd');
+const elPrompt=$('prompt'), elZone=$('zone'), elSpd=$('spd'), elHelp=$('bHelp');
 let zoneTimer=0;
 function showZone(text){
   elZone.textContent=text; elZone.style.opacity='1'; zoneTimer=3.2;
@@ -3454,8 +3466,88 @@ function startFoalJob(){
   Sound.paper();
   showZone('طلب فول: '+addr+' — روح بالعربية');
 }
+/* ================= p62: street events ================= */
+const EV_SPOTS=[[-62,6.4],[44,-6.4],[-118,-6.4],[98,6.4],[24,9.8],[-34,-9.8],[136,6.4],[-166,6.4],[8,6.4],[-88,9.8]];
+let evGroup=null, evFlames=[];
+function clearStreetEvent(){
+  if(evGroup){
+    scene.remove(evGroup);
+    evGroup.traverse(function(o){
+      if(o.geometry) o.geometry.dispose();
+      if(o.material){ if(Array.isArray(o.material)) o.material.forEach(function(m){ m.dispose(); }); else o.material.dispose(); }
+    });
+  }
+  evGroup=null; evFlames=[]; state.event=null;
+}
+function evBox(w,h,d,color){
+  return new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color:color}));
+}
+function spawnStreetEvent(kind,x,z){
+  clearStreetEvent();
+  if(typeof x!=='number'||typeof z!=='number'){ const sp=EV_SPOTS[rndi(0,EV_SPOTS.length-1)]; x=sp[0]; z=sp[1]; }
+  const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g); evGroup=g;
+  kind=kind||pick(['crash','fire','kid']);
+  let hint='', pay=0, say='';
+  if(kind==='crash'){
+    const body=evBox(4.4,1.0,1.9,0x8e2b2b); body.position.set(0,0.75,0); body.rotation.z=0.22; g.add(body);
+    const cab=evBox(2.0,0.85,1.8,0x6d1f1f); cab.position.set(-0.6,1.4,0); cab.rotation.z=0.22; g.add(cab);
+    for(let i=0;i<4;i++){
+      const w=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,0.26,12), new THREE.MeshLambertMaterial({color:0x14161a}));
+      w.rotation.x=Math.PI/2; w.position.set(i<2?-1.4:1.4,0.34,i%2?1.0:-1.0); g.add(w);
+    }
+    const man=evBox(0.52,1.05,0.3,0x2f4f7a); man.position.set(2.6,0.35,0.2); man.rotation.x=-Math.PI/2; g.add(man);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,10), new THREE.MeshLambertMaterial({color:0xb98a63})); head.position.set(2.6,0.5,0.85); g.add(head);
+    hint='عربية مقلوبة وحد مصاب'; pay=90; say='ربنا يخليك! أنا كنت هموت';
+  } else if(kind==='fire'){
+    const k=evBox(3.0,2.3,2.2,0x6b5a45); k.position.set(0,1.15,0); g.add(k);
+    const rf=evBox(3.5,0.2,2.6,0x3d3d3d); rf.position.set(0,2.4,0); g.add(rf);
+    const stall=evBox(2.4,0.9,1.4,0x8a2f2f); stall.position.set(0,0.45,1.6); g.add(stall);
+    for(let i=0;i<5;i++){
+      const f=new THREE.Mesh(new THREE.ConeGeometry(0.46,1.5,10), new THREE.MeshBasicMaterial({color:i%2?0xffc02a:0xff5a10, transparent:true, opacity:0.92}));
+      f.position.set(-1.1+i*0.55,2.95,(i%2?0.35:-0.35)); g.add(f); evFlames.push(f);
+    }
+    hint='حريقة في كشك'; pay=110; say='الحمد لله، لحقت الكشك';
+  } else {
+    const kid=evBox(0.36,0.62,0.26,0xe0b13c); kid.position.set(0,0.5,0); g.add(kid);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.17,12,10), new THREE.MeshLambertMaterial({color:0xc79a6b})); hd.position.set(0,0.95,0); g.add(hd);
+    hint='طفل تايه في الشارع'; pay=70; say='شكراً يا عم! أنا كنت خايف';
+  }
+  state.event={kind:kind,x:x,z:z,hint:hint,pay:pay,say:say,age:0};
+  bubble(x,2.4,z,kind==='crash'?'حد يساعدني!':(kind==='fire'?'حريقة! حريقة!':'أنا تايه…'));
+  showZone(hint);
+  Sound.paper();
+  return kind;
+}
+function resolveStreetEvent(){
+  const ev=state.event; if(!ev) return;
+  state.money+=ev.pay; updateHUD();
+  showZone('ساعدت الراجل +'+ev.pay+' ج.م');
+  bubble(player.pos.x,2.6,player.pos.z,ev.say);
+  Sound.paper();
+  clearStreetEvent();
+  state.evTimer=rnd(45,85);
+}
+function updateStreetEvents(dt){
+  if(state.event){
+    state.event.age+=dt;
+    for(let i=0;i<evFlames.length;i++){
+      const f=evFlames[i], k=state.t*7+i;
+      f.scale.set(1+0.16*Math.sin(k),1+0.22*Math.sin(k*1.3),1);
+      f.material.opacity=0.72+0.22*Math.sin(k*0.9);
+    }
+    if(state.event.age>80){ showZone('فات الوقت — المشكلة اتحلت لوحدها'); clearStreetEvent(); state.evTimer=rnd(45,85); }
+    return;
+  }
+  state.evTimer=(state.evTimer||40)-dt;
+  if(state.evTimer<=0) spawnStreetEvent();
+}
+
 function interact(){
   if(!state.playing) return;
+  if(state.event && !state.driving){
+    const d=Math.hypot(player.pos.x-state.event.x, player.pos.z-state.event.z);
+    if(d<4.6){ resolveStreetEvent(); return; }
+  }
   if(nearFoalCart() && !state.job) startFoalJob();
 }
 
@@ -3591,6 +3683,7 @@ function updatePhase2(dt){
     updateFootCops(dt);
     updateBubbles(dt);
     updateJob();
+    updateStreetEvents(dt);
     updateShopUI();
   }catch(e){ fatal('P2: '+(e&&e.message||e)); }
   hudTick+=dt;
@@ -3702,12 +3795,18 @@ function tick(dt){
   if(state.playing&&!state.driving){
     const nv=nearestVehicle();
     const cart=nearFoalCart();
-    if(cart && !state.job){
+    const ev=state.event, evD=ev?Math.hypot(player.pos.x-ev.x,player.pos.z-ev.z):999;
+    if(ev && evD<6){
+      elPrompt.style.display='block'; elPrompt.textContent=ev.hint+' — اضغط E';
+      elHelp.classList.add('on');
+    } else if(cart && !state.job){
       elPrompt.style.display='block'; elPrompt.textContent='اطلب توصيلة فول';
+      elHelp.classList.add('on');
     } else if(nv){
       elPrompt.style.display='block'; elPrompt.textContent='اركب '+(nv.type==='tuktuk'?'التوك توك':(nv.type==='microbus'?'الميكروباص':'العربية'));
-    } else elPrompt.style.display='none';
-  } else elPrompt.style.display='none';
+      elHelp.classList.remove('on');
+    } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
+  } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
 
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
 
@@ -3808,4 +3907,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
