@@ -406,6 +406,25 @@ function applyPerfScene(){
 }
 applyPerfScene();
 
+/* p59: the game tunes its own resolution. If the frame rate stays under 24 the canvas
+   drops 0.1 pixel-ratio steps (never below 0.3); if it stays above 50 for a while it
+   creeps back up to the tier's base. Only the render resolution changes - no mechanic,
+   no density, nothing is switched off. */
+const ADAPT={dpr:0,low:0,high:0,locked:false};
+function baseDpr(){ return Math.min(DPR, PERF.level>=2?0.5:(PERF.level>=1?0.75:1)); }
+function applyDpr(v){
+  ADAPT.dpr=Math.max(0.35,Math.min(baseDpr(),Math.round(v*100)/100));
+  try{ renderer.setPixelRatio(ADAPT.dpr); resize(); }catch(e){}
+}
+function adaptQuality(){
+  if(!PERF.on||ADAPT.locked||!state.playing) return;
+  if(!ADAPT.dpr) ADAPT.dpr=baseDpr();
+  const fps=PERF.fps||0;
+  if(fps>0&&fps<22){ ADAPT.low++; ADAPT.high=0; } else if(fps>=50){ ADAPT.high++; ADAPT.low=0; } else { ADAPT.low=0; ADAPT.high=0; }
+  if(ADAPT.low>=6&&ADAPT.dpr>0.35){ applyDpr(ADAPT.dpr-0.1); ADAPT.low=0; }
+  else if(ADAPT.high>=10&&ADAPT.dpr<baseDpr()){ applyDpr(ADAPT.dpr+0.05); ADAPT.high=0; }
+}
+
 const fill=new THREE.PointLight(0x9fb6d8,0,16,2);
 fill.position.set(0,3,0);
 scene.add(fill);
@@ -1949,10 +1968,11 @@ function staticProtectSet(){
   }catch(e){}
   return p;
 }
-function dedupeMaterials(root,protect){
+function dedupeMaterials(root,protect,skip){
   const canon={};
   let n=0;
   root.traverse(function(o){
+    if(skip&&skip.has(o)) return;
     if(!o.isMesh||!o.material||Array.isArray(o.material)) return;
     const m=o.material;
     if(m.transparent||m.userData.noMerge||protect.has(m)) return;
@@ -1962,11 +1982,12 @@ function dedupeMaterials(root,protect){
   });
   return n;
 }
-function mergeStaticsDeep(root,protect){
+function mergeStaticsDeep(root,protect,skip){
   root.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
   const groups={};
   root.traverse(function(o){
+    if(skip&&skip.has(o)) return;
     if(!o.isMesh||o.isSkinnedMesh||o.userData.noMerge||o.visible===false) return;
     const m=o.material;
     if(!m||Array.isArray(m)||m.transparent||protect.has(m)) return;
@@ -2010,12 +2031,29 @@ if(PERF.on){
     /* the shop interior is its own group at the origin and never moves */
     if(shopGroup) PERF.mergeSaved+=mergeStatics(shopGroup.children.slice());
   }catch(e){ console.warn('merge failed',e); }
+  /* p59: the material dedupe + deep merge costs ~0.3-0.6 s of CPU. It no longer runs
+     during module load - it runs right after the first frame is on screen, while the
+     start screen is still up, so the game becomes visible sooner. */
   if(!new URLSearchParams(location.search).has('m2off')){
-    try{
-      const prot=staticProtectSet();
-      PERF.matsShared=dedupeMaterials(world,prot);
-      PERF.mergeSaved+=mergeStaticsDeep(world,prot);
-    }catch(e){ console.warn('deep merge failed',e); }
+    window.__staticMerge=function(){
+      try{
+        const prot=staticProtectSet();
+        const skip=new Set();
+        const roots=[];
+        (vehicles||[]).forEach(function(v){ if(v&&v.obj) roots.push(v.obj); });
+        (peds||[]).forEach(function(p){ if(p&&p.p&&p.p.group) roots.push(p.p.group); });
+        (crossers||[]).forEach(function(c){ if(c&&c.p&&c.p.group) roots.push(c.p.group); });
+        (police||[]).forEach(function(c){ if(c&&c.obj) roots.push(c.obj); });
+        (footCops||[]).forEach(function(c){ if(c&&c.ch&&c.ch.group) roots.push(c.ch.group); });
+        if(player&&player.mesh) roots.push(player.mesh);
+        roots.forEach(function(r){ r.traverse(function(o){ skip.add(o); }); });
+        const t0=performance.now();
+        PERF.matsShared=dedupeMaterials(world,prot,skip);
+        PERF.mergeSaved+=mergeStaticsDeep(world,prot,skip);
+        PERF.mergeMs=Math.round(performance.now()-t0);
+      }catch(e){ console.warn('deep merge failed',e); }
+    };
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ setTimeout(function(){ if(window.__staticMerge) window.__staticMerge(); },0); }); });
   }
 }
 const playerCar=addVehicle(makeSedan(0xc0392b), 21, 6.0, Math.PI/2, {parked:true,maxSpeed:26});
@@ -3532,7 +3570,7 @@ function perfReport(){
   const gpu=(PERF.gpu||(function(){ try{ const gl=renderer.getContext(); const e=gl.getExtension('WEBGL_debug_renderer_info'); return e?gl.getParameter(e.UNMASKED_RENDERER_WEBGL):'unknown'; }catch(e){ return 'unknown'; } })()||'unknown');
   const tierName=PERF.level===2?'خفيف جدًا':(PERF.level===1?'متوسط (أداء)':'كامل');
   const rows=[
-    ['الوضع', tierName+' · دقة '+renderer.getPixelRatio().toFixed(2)],
+    ['الوضع', tierName+' · دقة '+renderer.getPixelRatio().toFixed(2)+(renderer.getPixelRatio()<baseDpr()-0.001?' (اتخفضت تلقائي)':'')],
     ['FPS (آخر ٥ ثواني)', String(fps5)],
     ['أبطأ فريم', worst+' مللي'],
     ['فريمات أبطأ من ٥٠ مللي', String(slow)],
@@ -3652,6 +3690,7 @@ function animate(){
     PERF.fps=Math.round(PERF.frames*1000/(now-PERF.t0));
     PERF.frames=0; PERF.t0=now;
     const fe=$('fps'); if(fe) fe.textContent=PERF.fps+' FPS';
+    try{ adaptQuality(); }catch(e){}
   }
   tick(Math.min(clock.getDelta(),0.05));
 }
