@@ -2228,11 +2228,13 @@ const STATION={x:-100,z:9.6};
   g2.fillText('تعاون',128,72);
   const tex=new THREE.CanvasTexture(c2);
   const mat=new THREE.MeshBasicMaterial({map:tex});
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,3.4,8),dark);
+  pole.position.set(STATION.x-3.4,1.7,STATION.z-3.8); world.add(pole);
   const board=new THREE.Mesh(new THREE.PlaneGeometry(2.8,1.05),mat);
   board.rotation.y=Math.PI;
-  board.position.set(STATION.x,4.6,STATION.z-2.2); world.add(board);
+  board.position.set(STATION.x-3.4,3.3,STATION.z-3.82); world.add(board);
   const board2=new THREE.Mesh(new THREE.PlaneGeometry(2.8,1.05),mat);
-  board2.position.set(STATION.x,4.6,STATION.z+3.3); world.add(board2);
+  board2.position.set(STATION.x-3.4,3.3,STATION.z-3.78); world.add(board2);
 })();
 function nearFuel(){
   const v=state.driving; if(!v) return false;
