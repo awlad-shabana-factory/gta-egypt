@@ -225,6 +225,27 @@ function brightenIfDark(tex){
   nt.wrapS=nt.wrapT=THREE.RepeatWrapping; nt.colorSpace=THREE.SRGBColorSpace;
   return nt;
 }
+/* p55: the street textures ship at 1024x1024. At tier 1/2 we render at dpr 0.75/0.5, so
+   half-size maps look the same on screen but upload 4x less and cost 4x less VRAM - the
+   single biggest chunk of the load hitch on a 4 GB laptop with integrated graphics. */
+function shrinkTex(tex,maxSize){
+  if(!tex) return tex;
+  const img=tex.image;
+  if(!img||!img.width||!img.height) return tex;
+  const m=Math.max(img.width,img.height);
+  if(m<=maxSize) return tex;
+  const k=maxSize/m;
+  const c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(img.width*k)); c.height=Math.max(1,Math.round(img.height*k));
+  const g=c.getContext('2d');
+  g.imageSmoothingQuality='high';
+  g.drawImage(img,0,0,c.width,c.height);
+  const nt=new THREE.CanvasTexture(c);
+  nt.wrapS=tex.wrapS; nt.wrapT=tex.wrapT;
+  nt.colorSpace=tex.colorSpace;
+  return nt;
+}
+const TEX_MAX=PERF.level>=2?384:(PERF.level>=1?512:1024);
 async function loadPhotoSet(id){
   async function one(suffix){
     try{ return await texLoader.loadAsync('assets/tex/'+id+'_'+suffix+'.jpg'); }
@@ -236,7 +257,7 @@ async function loadPhotoSet(id){
   const d=(WALLS.indexOf(id)>=0)?brightenIfDark(d0):d0;
   const n=await one('nor');
   const r=await one('rough');
-  PHOTO[id]={d:d,n:n,r:r};
+  PHOTO[id]={d:shrinkTex(d,TEX_MAX),n:shrinkTex(n,TEX_MAX),r:shrinkTex(r,TEX_MAX)};
 }
 await Promise.all(['asphalt_02','rectangular_paving','concrete_tile_facade','painted_plaster_wall','beige_wall_001','brick_wall_001'].map(loadPhotoSet));
 
@@ -3392,6 +3413,7 @@ function perfReport(){
     ['فريمات أبطأ من ٥٠ مللي', String(slow)],
     ['رحلات الرسم', String(R.calls)],
     ['المثلثات', R.triangles.toLocaleString('en-US')],
+    ['وقت التحميل', ((PERF.bootMs||0)/1000).toFixed(1)+' ثانية'],
     ['الكرت', String(gpu).replace(/[()]/g,' ').replace(/^\s*ANGLE\s*/,'').replace(/\s+/g,' ').trim().slice(0,52)]
   ];
   const box=$('diagRows');
@@ -3578,4 +3600,5 @@ boot();
   const pb=document.getElementById('play');
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
+PERF.bootMs=Math.round(performance.now());
 window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
