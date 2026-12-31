@@ -1886,12 +1886,106 @@ function addVehicle(model,x,z,heading,opts){
 /* everything added to world so far is static street; collapse it before the cars arrive.
    Only DIRECT children are merged: recursing into the groups (shop, palms, lamps) mixes
    geometry that lives in a group's own space and wrecked the scene. */
+/* p56: the street is built from ~1150 little meshes that share only ~140 distinct
+   material recipes - every window, balcony rail and ledge got its own material instance,
+   so nothing could ever be merged. Give identical recipes one shared material, then bake
+   every static mesh into one mesh per recipe. Wheels/cars/people are added after this
+   runs, so nothing that moves is touched. */
+function matSig(m){
+  function tex(t){ return t?(t.uuid+'|'+t.repeat.x.toFixed(2)+'x'+t.repeat.y.toFixed(2)+'|'+(t.offset?t.offset.x.toFixed(2)+','+t.offset.y.toFixed(2):'')):'-'; }
+  return [m.type,
+    m.color?m.color.getHexString():'-',
+    (m.roughness===undefined?'-':m.roughness),
+    (m.metalness===undefined?'-':m.metalness),
+    (m.opacity===undefined?'-':m.opacity),
+    m.transparent?1:0, m.side, m.alphaTest, m.depthWrite?1:0,
+    m.vertexColors?1:0, m.flatShading?1:0,
+    (m.envMapIntensity===undefined?'-':m.envMapIntensity),
+    m.emissive?m.emissive.getHexString():'-',
+    (m.emissiveIntensity===undefined?'-':m.emissiveIntensity),
+    tex(m.map), tex(m.normalMap), tex(m.roughnessMap), tex(m.emissiveMap), tex(m.aoMap),
+    m.normalScale?(m.normalScale.x.toFixed(2)+','+m.normalScale.y.toFixed(2)):'-'
+  ].join('|');
+}
+function staticProtectSet(){
+  const p=new Set();
+  try{
+    (facadeMats||[]).forEach(function(m){ p.add(m); });
+    [darkGlassMat,lampHeadMat,starMat].forEach(function(m){ if(m) p.add(m); });
+    (lampGlows||[]).forEach(function(o){ if(o&&o.material) p.add(o.material); });
+    (lampPools||[]).forEach(function(o){ if(o&&o.material) p.add(o.material); });
+    (potGlows||[]).forEach(function(o){ if(o&&o.material) p.add(o.material); });
+  }catch(e){}
+  return p;
+}
+function dedupeMaterials(root,protect){
+  const canon={};
+  let n=0;
+  root.traverse(function(o){
+    if(!o.isMesh||!o.material||Array.isArray(o.material)) return;
+    const m=o.material;
+    if(m.transparent||m.userData.noMerge||protect.has(m)) return;
+    const k=matSig(m);
+    if(canon[k]!==undefined){ o.material=canon[k]; n++; }
+    else canon[k]=m;
+  });
+  return n;
+}
+function mergeStaticsDeep(root,protect){
+  root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups={};
+  root.traverse(function(o){
+    if(!o.isMesh||o.isSkinnedMesh||o.userData.noMerge||o.visible===false) return;
+    const m=o.material;
+    if(!m||Array.isArray(m)||m.transparent||protect.has(m)) return;
+    const g=o.geometry;
+    if(!g||!g.attributes||!g.attributes.position) return;
+    const attrs=Object.keys(g.attributes).sort().join(',')+'|'+(g.index?'i':'n');
+    const key=m.uuid+'|'+attrs+'|'+(o.castShadow?1:0)+'|'+(o.receiveShadow?1:0);
+    const b=groups[key]||(groups[key]={mat:m,cast:!!o.castShadow,recv:!!o.receiveShadow,list:[]});
+    b.list.push(o);
+  });
+  let saved=0;
+  for(const k in groups){
+    const b=groups[k];
+    if(b.list.length<2) continue;
+    const geos=[];
+    let ok=true;
+    for(const o of b.list){
+      try{
+        const g=o.geometry.clone();
+        g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+        geos.push(g);
+      }catch(e){ ok=false; break; }
+    }
+    if(!ok) continue;
+    let mg=null;
+    try{ mg=mergeGeometries(geos,false); }catch(e){ mg=null; }
+    if(!mg) continue;
+    const mesh=new THREE.Mesh(mg,b.mat);
+    mesh.castShadow=b.cast; mesh.receiveShadow=b.recv;
+    mesh.matrixAutoUpdate=false;
+    root.add(mesh);
+    for(const o of b.list){ if(o.parent) o.parent.remove(o); }
+    saved+=b.list.length-1;
+  }
+  return saved;
+}
+
 if(PERF.on){
   try{
     PERF.mergeSaved=mergeStatics(world.children.slice());
     /* the shop interior is its own group at the origin and never moves */
     if(shopGroup) PERF.mergeSaved+=mergeStatics(shopGroup.children.slice());
   }catch(e){ console.warn('merge failed',e); }
+  if(!new URLSearchParams(location.search).has('m2off')){
+    try{
+      const prot=staticProtectSet();
+      PERF.matsShared=dedupeMaterials(world,prot);
+      PERF.mergeSaved+=mergeStaticsDeep(world,prot);
+    }catch(e){ console.warn('deep merge failed',e); }
+  }
 }
 const playerCar=addVehicle(makeSedan(0xc0392b), 21, 6.0, Math.PI/2, {parked:true,maxSpeed:26});
 playerCar.mine=true; /* the red sedan by the shop is the player's own car - getting in it is not theft */
