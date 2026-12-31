@@ -2828,6 +2828,34 @@ function updatePlayer(dt){
   player.mesh.rotation.y=player.heading;
   if(playerChar) updatePlayerAnim(playerChar,dt,player.speed);
   else walkPerson(playerPerson,state.t,player.speed);
+  /* p61: on foot the traffic is dangerous now - a car that clips you hurts, and you
+     heal slowly once you are clear of it. Food in the shop is the fast way back. */
+  if((state.hurtCool||0)>0) state.hurtCool-=dt;
+  if(!state.driving){
+    if((state.hurtCool||0)<=0){
+      const list=traffic.concat(vehicles);
+      for(let i=0;i<list.length;i++){
+        const v=list[i];
+        const sp=Math.abs(v.speed||0);
+        if(sp<3.2) continue;
+        const dx=player.pos.x-v.obj.position.x, dz=player.pos.z-v.obj.position.z;
+        if(dx*dx+dz*dz<2.8){
+          const dmg=Math.round(clamp(sp*0.95,6,22));
+          state.hp=Math.max(0,state.hp-dmg);
+          state.hurtCool=2.8;
+          flashRed(0.5);
+          updateHUD();
+          const dl=Math.hypot(dx,dz)||1;
+          player.pos.x=clamp(player.pos.x+dx/dl*1.5,-195,195);
+          player.pos.z=clamp(player.pos.z+dz/dl*1.5,-195,195);
+          bubble(player.pos.x,2.2,player.pos.z,pick(['خد بالك من العربيات!','يا خبر!','حد شاف ده؟']));
+          if(state.hp<=0){ busted(); return; }
+          break;
+        }
+      }
+    }
+    if((state.hurtCool||0)<=0 && state.hp<100) state.hp=Math.min(100,state.hp+dt*1.1);
+  }
 }
 
 function updateDriving(dt){
@@ -3101,6 +3129,9 @@ function updateHUD(){
   }
   const hp=Math.round(state.hp);
   if(elHp && hp!==hudHp){ hudHp=hp; elHp.style.width=Math.max(0,Math.min(100,hp))+'%'; }
+  /* p61: a red edge that creeps in as health drops */
+  const lh=$('lowhp');
+  if(lh){ const a=hp<60?Math.min(0.65,(60-hp)/90):0; if(lh.style.opacity!==String(a)) lh.style.opacity=a; }
 }
 updateHUD();
 
