@@ -72,6 +72,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
   font-size:14px;line-height:1.35;z-index:53;pointer-events:none}
 #talk b{display:block;color:#ffd24f;font-size:12.5px;margin-bottom:2px}
 #talk span{color:#fff}
+#talk.on{pointer-events:auto}
+#talkReplies{display:flex;gap:7px;justify-content:center;margin-top:7px;flex-wrap:wrap}
+#talkReplies button{padding:7px 13px;border-radius:11px;border:1.5px solid rgba(255,210,80,.75);
+  background:rgba(255,210,80,.14);color:#ffe9a8;font-family:inherit;font-size:13.5px;font-weight:700}
+#talkReplies button:active{background:rgba(255,210,80,.34)}
 
 #speedo{bottom:calc(132px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
   display:none;align-items:flex-end;gap:5px;padding:5px 15px;border-radius:14px;
@@ -210,7 +215,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b0f17;color:#fff;
 
   <div class="hud" id="stick"><div id="knob"></div></div>
   <button class="btn" id="bHelp">ساعد</button>
-  <div class="hud" id="talk"><b id="talkWho"></b><span id="talkLine"></span></div>
+  <div class="hud" id="talk"><b id="talkWho"></b><span id="talkLine"></span><div id="talkReplies"></div></div>
 
   <div class="hud" id="pad">
     <button class="btn" id="bRun">جري</button>

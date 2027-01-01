@@ -4056,26 +4056,93 @@ function nearestPed(){
   }
   return best;
 }
-function showTalk(who,line){
+
+/* ================= p73: حوارات مصرية بردود ================= */
+const TALK_TREES=[
+  {who:'عم صابر — سواق ميكروباص', line:'الشارع ده ما بيسكتش، من الفجر للفجر', reps:[
+    {t:'عندك شغل؟', say:'في طلبية محتاجة توصيل، بص على العلامة الصفرا في الخريطة', act:'job'},
+    {t:'سلام عليكم', say:'وعليكم السلام ورحمة الله، خد بالك من نفسك'}]},
+  {who:'أم خميس — بائعة عيش', line:'خد رغيف يا ابني، إنت شكلك جعان', reps:[
+    {t:'ربنا يخليكي', say:'كل بالهنا والشفا يا حبيبي', act:'heal'},
+    {t:'أنا شبعان والله', say:'براحتك يا ابني، أنا قلت أهو'}]},
+  {who:'مهندس طارق', line:'المرور هنا مزنوق، خد بالك من الإشارة', reps:[
+    {t:'فين أقرب بنزينة؟', say:'بنزينة تعاون على اليمين قبل الكوبري، متفوّتهاش'},
+    {t:'فين معرض العربيات؟', say:'آخر الشارع شمال، معرض أولاد شبانة — فيه توك توك رخيص'}]},
+  {who:'حسن — سواق توك توك', line:'التوك توك بيدخل كل حتة، مش زي العربيات', reps:[
+    {t:'بتاعك ده بكام؟', say:'التوك توك في المعرض بـ٢٥٠٠ ج.م، أرخص من اللي في دماغك'},
+    {t:'سلام يا حسن', say:'سلام يا باشا، ربنا يكرمك'}]},
+  {who:'ست نجاة', line:'ربنا يستر، الشارع بقى فيه حوادث كتير', reps:[
+    {t:'البوليس بيسأل؟', say:'لو عليك نجوم، امشي على مهلك وابعد عن الكلاكس'},
+    {t:'متخافيش', say:'يا رب يا ابني، ربنا يحفظك'}]},
+  {who:'شعبان — صبي المحل', line:'أولاد شبانة عندهم بسبوسة تخلي الواحد ينسى اسمه', reps:[
+    {t:'فيه شغل توصيل؟', say:'أيوه، ادخل المحل واطلب طلبية أولاد شبانة', act:'shopjob'},
+    {t:'هعدي عليك', say:'تنوّر يا باشا، البسبوسة سخنة'}]},
+  {who:'عم رجب — قهوجي', line:'شاي وقهوة على حسابي، المرة الجاية ادفع', reps:[
+    {t:'تسلم يا عم رجب', say:'العفو يا باشا، ربنا يوفقك', act:'heal'},
+    {t:'أنا مستعجل', say:'ماشي يا باشا، خد بالك من نفسك'}]}
+];
+let talkReplies=null, talkPed=null;
+function renderReplies(reps){
+  const box=document.getElementById('talkReplies');
+  if(!box) return;
+  box.innerHTML='';
+  if(!reps||!reps.length) return;
+  for(let i=0;i<reps.length;i++){
+    (function(i){
+      const b=document.createElement('button');
+      b.textContent=reps[i].t;
+      b.setAttribute('data-rep',String(i));
+      b.addEventListener('pointerdown',function(e){ e.preventDefault(); chooseReply(i); });
+      box.appendChild(b);
+    })(i);
+  }
+}
+function chooseReply(i){
+  const r=talkReplies&&talkReplies[i];
+  if(!r) return false;
+  const p=talkPed;
+  talkReplies=null;
+  renderReplies(null);
+  const who=elTalkWho.textContent;
+  showTalk(who, r.say||'…');
+  if(p&&p.p&&p.p.group) bubble(p.p.group.position.x,2.35,p.p.group.position.z,r.say||'…');
+  if(r.act==='job' && !state.job) startJob();
+  else if(r.act==='shopjob' && !state.job) startShopJob();
+  else if(r.act==='heal'){ state.hp=Math.min(100,state.hp+15); updateHUD(); Sound.paper(); }
+  else if(r.act==='scare'){ if(p&&p.p&&p.p.acts) playAct(p.p,'run'); }
+  if(p) p.chatCool=16;
+  return true;
+}
+
+function showTalk(who,line,reps){
   elTalkWho.textContent=who;
   elTalkLine.textContent=line;
   elTalk.style.display='block';
-  talkTimer=5.0;
+  if(elTalk.classList) elTalk.classList.toggle('on', !!(reps&&reps.length));
+  renderReplies(reps||null);
+  talkReplies=(reps&&reps.length)?reps:null;
+  talkTimer=talkReplies?600:5.0;
 }
 function talkToPed(o){
   if(!o) return false;
   if(o.role==='mech') return talkMech(o);
   if(o.role==='racer') return talkRacer(o);
-  const t=pick(TALK_LINES);
-  showTalk(t.who,t.line);
-  bubble(o.p.group.position.x,2.35,o.p.group.position.z,t.line);
+  talkPed=o;
+  /* p73: people react to your wanted level before anything else */
+  if(state.stars>=2){
+    const line='إنت اللي عامل المشكلة دي؟ الشرطة بتلف عليك';
+    showTalk('واحد من الشارع',line,[
+      {t:'مش أنا', say:'معلش، شكلك مريب يا باشا'},
+      {t:'أيوه ومفتخر', say:'ابعد عني! بلاش مشاكل معايا', act:'scare'}]);
+    bubble(o.p.group.position.x,2.35,o.p.group.position.z,line);
+    o.chatCool=16;
+    return true;
+  }
+  const tree=pick(TALK_TREES);
+  showTalk(tree.who,tree.line,tree.reps);
+  bubble(o.p.group.position.x,2.35,o.p.group.position.z,tree.line);
   if(o.p && o.p.acts) playAct(o.p,'idle');
   o.chatCool=16;
-  /* one in three people has a delivery errand for you */
-  if(!state.job && Math.random()<0.34){
-    startJob();
-    showZone('الراجل طلب توصيلة — العلامة الصفرا على الخريطة');
-  }
   return true;
 }
 /* p65: the mechanic repairs the last car you drove, for 200 EGP */
@@ -4564,4 +4631,4 @@ boot();
 })();
 PERF.bootMs=Math.round(performance.now());
 try{ buildShowroom(); }catch(e){ console.warn('showroom failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
