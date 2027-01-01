@@ -2528,6 +2528,7 @@ $('bCar').addEventListener('pointerdown',function(e){ e.preventDefault(); toggle
 if($('prompt')) $('prompt').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(); });
 if($('bBuy')) $('bBuy').addEventListener('pointerdown',function(e){ e.preventDefault(); buyShowroomCar(); });
+if($('bGarage')) $('bGarage').addEventListener('pointerdown',function(e){ e.preventDefault(); fetchGarageCar(); });
 $('bCam').addEventListener('pointerdown',function(e){ e.preventDefault(); state.camDist = state.camDist>8?3.6:(state.camDist>6?9.2:7.2); });
 $('bHelp').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 
@@ -2940,6 +2941,9 @@ function drawMinimap(){
       mctx.beginPath(); mctx.arc(ex,ey,3.0,0,6.283); mctx.fill();
     }
   }
+  // garage
+  mctx.fillStyle='#2f9e6f';
+  mctx.fillRect(tx(GARAGE.x0),tz(GARAGE.z0),(GARAGE.x1-GARAGE.x0)*MSCALE,(GARAGE.z1-GARAGE.z0)*MSCALE);
   // car lot
   mctx.fillStyle='#f2c14e';
   mctx.fillRect(tx(LOT.x0),tz(LOT.z0),(LOT.x1-LOT.x0)*MSCALE,(LOT.z1-LOT.z0)*MSCALE);
@@ -3781,6 +3785,7 @@ function startShopJob(){
 
 /* ================= p72: معرض أولاد شبانة للعربيات ================= */
 const LOT={x0:-82,x1:-64,z0:13,z1:25};
+const GARAGE={x0:-90,x1:-84,z0:14,z1:22};
 const SHOWROOM=[];
 function money(n){ return n.toLocaleString('en-US'); }
 function lotCanvasTex(w,h,draw){
@@ -4391,6 +4396,7 @@ function updatePhase2(dt){
     updateTalk(dt);
     updateShopUI();
     updateShowroom();
+    updateGarage(dt);
     if(showCool>0) showCool-=dt;
   }catch(e){ fatal('P2: '+(e&&e.message||e)); }
   hudTick+=dt;
@@ -4631,4 +4637,73 @@ boot();
 })();
 PERF.bootMs=Math.round(performance.now());
 try{ buildShowroom(); }catch(e){ console.warn('showroom failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+
+/* ================= p74: جراج أولاد شبانة ================= */
+let garageCool=0, elGarage=null;
+function inGarage(x,z){ return x>GARAGE.x0 && x<GARAGE.x1 && z>GARAGE.z0 && z<GARAGE.z1; }
+function buildGarage(){
+  const cx=(GARAGE.x0+GARAGE.x1)/2, cz=(GARAGE.z0+GARAGE.z1)/2;
+  const W=GARAGE.x1-GARAGE.x0, D=GARAGE.z1-GARAGE.z0;
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,D),
+    new THREE.MeshStandardMaterial({color:0x24272c,roughness:0.96}));
+  floor.rotation.x=-Math.PI/2; floor.position.set(cx,0.16,cz); scene.add(floor);
+  const ymat=new THREE.MeshStandardMaterial({color:0xf2c14e,roughness:0.85});
+  for(let i=0;i<3;i++){
+    const st=new THREE.Mesh(new THREE.BoxGeometry(W-0.5,0.02,0.14),ymat);
+    st.position.set(cx,0.18,GARAGE.z0+1.2+i*2.6); scene.add(st);
+  }
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(W+0.5,0.22,D+0.4),
+    new THREE.MeshStandardMaterial({color:0x8d2b2b,roughness:0.82}));
+  roof.position.set(cx,3.4,cz); scene.add(roof);
+  const postMat=new THREE.MeshStandardMaterial({color:0x2b2f36,roughness:0.9});
+  const posts=[[GARAGE.x0+0.35,GARAGE.z0+0.35],[GARAGE.x1-0.35,GARAGE.z0+0.35],
+               [GARAGE.x0+0.35,GARAGE.z1-0.35],[GARAGE.x1-0.35,GARAGE.z1-0.35]];
+  for(const pp of posts){
+    const p=new THREE.Mesh(new THREE.BoxGeometry(0.16,3.4,0.16),postMat);
+    p.position.set(pp[0],1.7,pp[1]); scene.add(p);
+  }
+  const t=lotCanvasTex(640,220,function(g,Wc,Hc){
+    g.fillStyle='#12161f'; g.fillRect(0,0,Wc,Hc);
+    g.strokeStyle='#f2c14e'; g.lineWidth=8; g.strokeRect(8,8,Wc-16,Hc-16);
+    g.textAlign='center'; g.textBaseline='middle';
+    g.fillStyle='#f7d774'; g.font='900 72px Cairo, Tahoma, sans-serif';
+    g.fillText('جراج أولاد شبانة',Wc/2,76);
+    g.fillStyle='#cfe3ff'; g.font='700 40px Cairo, Tahoma, sans-serif';
+    g.fillText('تصليح وتموين على حسابنا',Wc/2,150);
+  });
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.4,1.5),
+    new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));
+  sign.position.set(cx,3.05,GARAGE.z0-0.06); sign.rotation.y=Math.PI; scene.add(sign);
+  const bench=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.9,0.6),
+    new THREE.MeshStandardMaterial({color:0x3b4a5a,roughness:0.9}));
+  bench.position.set(GARAGE.x1-1.3,0.62,GARAGE.z1-0.7); scene.add(bench);
+}
+function updateGarage(dt){
+  if(!elGarage) elGarage=document.getElementById('bGarage');
+  dt=dt||0.016;
+  if(garageCool>0) garageCool-=dt;
+  const v=state.driving;
+  if(v && inGarage(v.obj.position.x,v.obj.position.z)){
+    if(v.mine) state.garageCar=v;
+    if(garageCool<=0 && v.mine && (v.hp<99.5 || v.fuel<99.5)){
+      v.hp=100; v.fuel=100; garageCool=6;
+      showZone('الجراج صلّح عربيتك وموّنها — على حسابنا يا باشا');
+      bubble(v.obj.position.x,2.4,v.obj.position.z,'اتظبطت يا باشا!');
+    }
+  }
+  const show=(!state.driving && inGarage(player.pos.x,player.pos.z) && !!state.garageCar);
+  if(elGarage) elGarage.style.display=show?'flex':'none';
+}
+function fetchGarageCar(){
+  const g=state.garageCar;
+  if(!g){ showZone('مفيش عربية في الجراج — اشتري واحدة من المعرض الأول'); return false; }
+  const cx=(GARAGE.x0+GARAGE.x1)/2, cz=(GARAGE.z0+GARAGE.z1)/2;
+  g.obj.position.set(cx,0,cz); g.heading=Math.PI; g.speed=0; g.hp=100; g.fuel=100; g.mine=true;
+  Sound.paper();
+  showZone('عربيتك جاهزة في الجراج — اتظبطت واتموّنت');
+  bubble(cx,2.4,cz,'يلا بينا!');
+  return true;
+}
+
+try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
