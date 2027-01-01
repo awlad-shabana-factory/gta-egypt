@@ -4524,8 +4524,42 @@ function updateFootCops(dt){
   }
 }
 
+
+/* ================= p77: وضع الأداء بيتفعّل لوحده لو الجهاز بيهنّج ================= */
+const AUTO={t:0,n:0,sum:0,done:false,why:''};
+function autoPerfTick(dt){
+  if(AUTO.done || !state.playing) return;
+  AUTO.t+=dt;
+  if(AUTO.t<4) return;            /* أول ٤ ثواني تحميل وشيدرز — مش مقياس */
+  const fps=PERF.fps||0;
+  if(fps>0){ AUTO.n++; AUTO.sum+=fps; }
+  if(AUTO.t<10) return;
+  const avg=AUTO.n?AUTO.sum/AUTO.n:0;
+  AUTO.t=0; AUTO.n=0; AUTO.sum=0;
+  if(!avg) return;
+  let src='';
+  try{ src=localStorage.getItem('gta_perf_src')||''; }catch(e){}
+  if(src==='user'){ AUTO.done=true; AUTO.why='اختيار اللاعب'; return; }
+  if(avg>=40){ AUTO.done=true; AUTO.why='الأداء تمام ('+Math.round(avg)+')'; return; }
+  if(PERF.level>=2){ AUTO.done=true; AUTO.why='على أخف وضع'; return; }
+  const next=avg<28?2:1;
+  PERF.level=next; PERF.on=true;
+  PERF.why='تلقائي — كان بيهنّج';
+  AUTO.why='اتفعّل: '+Math.round(avg)+' فريم';
+  try{
+    localStorage.setItem('gta_perf',String(next));
+    localStorage.setItem('gta_perf_src','auto');
+  }catch(e){}
+  try{ applyPerfScene(); }catch(e){}
+  ADAPT.dpr=0; ADAPT.locked=false;
+  try{ paintPerfBtn(); }catch(e){}
+  showZone('وضع الأداء اتفعّل تلقائي — كان فيه تهنيج ('+Math.round(avg)+' فريم)');
+  if(next>=2) AUTO.done=true;
+}
+
 function updatePhase2(dt){
   try{
+    autoPerfTick(dt);
     checkCrime(dt);
     updatePolice(dt);
     updateFootCops(dt);
@@ -4737,7 +4771,7 @@ function paintPerfBtn(){
 paintPerfBtn();
 if(perfBtn) perfBtn.addEventListener('click',function(){
   const next=(PERF.level+1)%3;
-  try{ localStorage.setItem('gta_perf',String(next)); }catch(e){}
+  try{ localStorage.setItem('gta_perf',String(next)); localStorage.setItem('gta_perf_src','user'); }catch(e){}
   showZone(next===2?'خفيف جدًا — إعادة تحميل':(next===1?'وضع الأداء — إعادة تحميل':'الوضع العادي — إعادة تحميل'));
   setTimeout(function(){ location.reload(); },450);
 });
@@ -4846,4 +4880,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,policeShout,updateSpikes,spawnIntercept,updateIntercept,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,policeShout,updateSpikes,spawnIntercept,updateIntercept,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
