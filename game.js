@@ -3287,6 +3287,16 @@ function updatePeds(dt){
       o.bumpCool=9;
     }
     if((o.copCool||0)>0) o.copCool-=dt;
+    if((o.scareCool||0)>0) o.scareCool-=dt;
+    if((o.scare||0)>0) o.scare-=dt;
+    /* p70: a car coming fast makes people jump out of the way */
+    if(state.driving && d2<12 && Math.abs(state.driving.speed)>7 && (o.scareCool||0)<=0){
+      bubble(o.p.group.position.x,2.3,o.p.group.position.z,pick(SCARE_LINES));
+      o.scareCool=7;
+      o.scare=2.2;
+      const side=o.p.group.position.z>=0?1:-1;
+      o.zTarget=side*rnd(10.4,12.4);
+    }
     if(state.stars>0 && d2<120 && (o.copCool||0)<=0){
       bubble(o.p.group.position.x,2.35,o.p.group.position.z,pick(COP_LINES));
       o.copCool=18;
@@ -3294,7 +3304,8 @@ function updatePeds(dt){
     if(o.zTarget!==undefined){
       const dz=o.zTarget-o.p.group.position.z;
       if(Math.abs(dz)>0.12){
-        o.p.group.position.z+=Math.sign(dz)*Math.min(Math.abs(dz),o.speed*0.85*dt);
+        const sp=(o.scare||0)>0?Math.max(o.speed,3.4):o.speed;
+        o.p.group.position.z+=Math.sign(dz)*Math.min(Math.abs(dz),sp*0.85*dt);
         o.p.group.rotation.y=dz>0?Math.PI/2:-Math.PI/2;
         o.p.group.position.y=0.26*clamp((Math.abs(o.p.group.position.z)-8.6)/1.6,0,1);
       } else { o.zTarget=undefined; o.p.group.position.y=0.26; }
@@ -3373,6 +3384,8 @@ const CHAT_LINES=[
 const BUMP_LINES=[
   'خد بالك يا بيه!','إنت ماشي فين؟','شوف قدامك يا حاج','لأ يا عم مش كده'
 ];
+const SCARE_LINES=['يا خرابي!','على مهلك يا مجنون!','إنت بتهرج؟!','خد بالك يا عم!','إيه السرعة دي!'];
+const HORN_LINES=['إيه يا عم، زمّر براحتك','ماشي ماشي، بعدّي','خد بالك من نفسك يا بيه','أنا سامعك يا معلم'];
 const COP_LINES=[
   'الشرطة هنا!','بص البوليس','ابعد عن الطريق','الأحمر ده ورانا'
 ];
@@ -3927,10 +3940,24 @@ function updateTalk(dt){
   if(talkTimer>0){ talkTimer-=dt; if(talkTimer<=0) elTalk.style.display='none'; }
 }
 
+function honk(){
+  const v=state.driving; if(!v) return false;
+  Sound.init();
+  if(Sound.horn) Sound.horn();
+  bubble(v.obj.position.x,2.4,v.obj.position.z,'بِيب بِيب!');
+  for(const o of peds){
+    const dx=o.p.group.position.x-v.obj.position.x, dz=o.p.group.position.z-v.obj.position.z;
+    if(dx*dx+dz*dz<196 && Math.random()<0.55){
+      bubble(o.p.group.position.x,2.3,o.p.group.position.z,pick(HORN_LINES));
+    }
+  }
+  return true;
+}
 function interact(){
   if(!state.playing) return;
   if(state.driving && nearRacer()){ startRace(); return; }
   if(state.driving && nearFuel()){ refuel(); return; }
+  if(state.driving){ honk(); return; }
   if(state.event && !state.driving){
     const d=Math.hypot(player.pos.x-state.event.x, player.pos.z-state.event.z);
     if(d<4.6){ resolveStreetEvent(); return; }
@@ -4212,6 +4239,10 @@ function tick(dt){
     elPrompt.style.display='block'; elPrompt.textContent='فوّل العربية — اضغط E';
     elHelp.textContent='فوّل';
     elHelp.classList.add('on');
+  } else if(state.playing&&state.driving){
+    elPrompt.style.display='none';
+    elHelp.textContent='زمّر';
+    elHelp.classList.add('on');
   } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); elHelp.textContent='ساعد'; }
 
   if(zoneTimer>0){ zoneTimer-=dt; if(zoneTimer<=0) elZone.style.opacity='0'; }
@@ -4313,4 +4344,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
