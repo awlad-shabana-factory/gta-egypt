@@ -4526,16 +4526,20 @@ function updateFootCops(dt){
 
 
 /* ================= p77: وضع الأداء بيتفعّل لوحده لو الجهاز بيهنّج ================= */
-const AUTO={t:0,n:0,sum:0,done:false,why:''};
+const AUTO={t0:0,n:0,sum:0,done:false,why:'',slow:0};
 function autoPerfTick(dt){
   if(AUTO.done || !state.playing) return;
-  AUTO.t+=dt;
-  if(AUTO.t<4) return;            /* أول ٤ ثواني تحميل وشيدرز — مش مقياس */
+  /* real wall-clock, not game time: a device running at 1 fps must still be caught */
+  const now=performance.now();
+  if(!AUTO.t0) AUTO.t0=now;
   const fps=PERF.fps||0;
-  if(fps>0){ AUTO.n++; AUTO.sum+=fps; }
-  if(AUTO.t<10) return;
+  if(fps>0){ AUTO.n++; AUTO.sum+=fps; AUTO.slow=(fps<15)?AUTO.slow+1:0; }
+  const el=(now-AUTO.t0)/1000;
+  const tooSlowNow=(AUTO.slow>=3);
+  if(el<4 && !tooSlowNow) return;
+  if(el<10 && !tooSlowNow) return;
   const avg=AUTO.n?AUTO.sum/AUTO.n:0;
-  AUTO.t=0; AUTO.n=0; AUTO.sum=0;
+  AUTO.t0=now; AUTO.n=0; AUTO.sum=0; AUTO.slow=0;
   if(!avg) return;
   let src='';
   try{ src=localStorage.getItem('gta_perf_src')||''; }catch(e){}
@@ -4556,7 +4560,6 @@ function autoPerfTick(dt){
   showZone('وضع الأداء اتفعّل تلقائي — كان فيه تهنيج ('+Math.round(avg)+' فريم)');
   if(next>=2) AUTO.done=true;
 }
-
 function updatePhase2(dt){
   try{
     autoPerfTick(dt);
