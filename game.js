@@ -3440,6 +3440,90 @@ function addStar(n){
 
 /* --- police --- */
 const police=[];
+/* --- helicopter: joins the chase at 4 stars and keeps its light on you --- */
+const heli={obj:null,rotor:null,beam:null,red:null,active:false,fuel:0,rest:0,ang:0};
+function buildHeli(){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.5,3.6),
+    new THREE.MeshStandardMaterial({color:0x1d2b45,roughness:0.55,metalness:0.4}));
+  g.add(body);
+  const cab=new THREE.Mesh(new THREE.SphereGeometry(0.95,14,12),
+    new THREE.MeshStandardMaterial({color:0x9fd6ff,roughness:0.2,metalness:0.1,transparent:true,opacity:0.75}));
+  cab.scale.set(1,0.85,1.25); cab.position.set(0,0.35,1.15); g.add(cab);
+  const boom=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.42,2.6),
+    new THREE.MeshStandardMaterial({color:0x243450,roughness:0.6}));
+  boom.position.set(0,0.25,-2.6); g.add(boom);
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.85,0.55),
+    new THREE.MeshStandardMaterial({color:0x243450}));
+  fin.position.set(0,0.55,-3.75); g.add(fin);
+  const tail=new THREE.Mesh(new THREE.BoxGeometry(0.08,1.25,0.16),
+    new THREE.MeshStandardMaterial({color:0x111111}));
+  tail.position.set(0.22,0.6,-3.8); g.add(tail);
+  const skidMat=new THREE.MeshStandardMaterial({color:0x11161f});
+  for(const sx of [-0.85,0.85]){
+    const sk=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,2.4),skidMat);
+    sk.position.set(sx,-0.95,0.2); g.add(sk);
+  }
+  const rotor=new THREE.Group();
+  for(let i=0;i<2;i++){
+    const bl=new THREE.Mesh(new THREE.BoxGeometry(9.4,0.07,0.34),
+      new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.7}));
+    bl.rotation.y=i*Math.PI/2; rotor.add(bl);
+  }
+  rotor.position.y=0.95; g.add(rotor);
+  const red=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8),
+    new THREE.MeshBasicMaterial({color:0xff2b2b}));
+  red.position.set(0,0.85,-2.9); g.add(red);
+  g.visible=false;
+  scene.add(g);
+  const beam=new THREE.Mesh(new THREE.ConeGeometry(7.5,1,18,1,true),
+    new THREE.MeshBasicMaterial({color:0xfff3c4,transparent:true,opacity:0.12,depthWrite:false,side:THREE.DoubleSide}));
+  beam.visible=false;
+  scene.add(beam);
+  heli.obj=g; heli.rotor=rotor; heli.beam=beam; heli.red=red;
+}
+function updateHeli(dt){
+  dt=dt||0.016;
+  if(!heli.obj) buildHeli();
+  if(state.stars<4){
+    if(heli.active||heli.obj.visible){
+      heli.active=false; heli.obj.visible=false; heli.beam.visible=false;
+      if(state.stars>0) showZone('الشرطة سابتك — الهليكوبتر مشيت');
+    }
+    heli.fuel=0; heli.rest=0;
+    return;
+  }
+  if(heli.active){
+    heli.fuel-=dt;
+    if(heli.fuel<=0){
+      heli.active=false; heli.obj.visible=false; heli.beam.visible=false;
+      heli.rest=26;
+      showZone('الهليكوبتر مشيت تشحن — اهرب دلوقتي');
+    }
+  } else if(heli.rest>0){
+    heli.rest-=dt;
+  } else {
+    heli.active=true; heli.fuel=40;
+    heli.obj.visible=true; heli.beam.visible=true;
+    heli.obj.position.set(player.pos.x-8,22,player.pos.z-8);
+    showZone('هليكوبتر فوقك! النور عليك والشرطة شايفاك');
+  }
+  if(!heli.active) return;
+  heli.ang+=dt*0.5;
+  const tx=player.pos.x+Math.cos(heli.ang)*7, tz=player.pos.z+Math.sin(heli.ang)*7;
+  heli.obj.position.x=lerp(heli.obj.position.x,tx,Math.min(1,dt*1.6));
+  heli.obj.position.z=lerp(heli.obj.position.z,tz,Math.min(1,dt*1.6));
+  heli.obj.position.y=lerp(heli.obj.position.y,22+Math.sin(performance.now()/1400)*1.2,Math.min(1,dt*2));
+  heli.obj.rotation.y+=dt*0.35;
+  if(heli.rotor) heli.rotor.rotation.y+=dt*26;
+  const H=Math.max(1,heli.obj.position.y);
+  heli.beam.position.set(heli.obj.position.x,H*0.5,heli.obj.position.z);
+  heli.beam.scale.set(1,H,1);
+  heli.beam.material.opacity=0.10+Math.sin(performance.now()/220)*0.03;
+  if(heli.red) heli.red.visible=(Math.floor(performance.now()/380)%2)===0;
+  /* its light keeps you in sight, so the stars stop cooling down while it is up */
+  if(state.stars>0) state.crimeTimer=Math.max(state.crimeTimer,9);
+}
 function policeLiveryTexture(){
   const W=512,H=128,c=cv(W,H),g=c.getContext('2d');
   g.clearRect(0,0,W,H);
@@ -3725,6 +3809,7 @@ function updateSpikes(dt){
 }
 
 function updatePolice(dt){
+  updateHeli(dt);
   if(state.stars<=0){ if(police.length) clearPolice(); Sound.siren(0); return; }
   if(state.stars>=5) spawnBlockade(); else clearBlockade();
   spawnPolice();
@@ -4982,4 +5067,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};

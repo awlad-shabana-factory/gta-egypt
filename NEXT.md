@@ -668,3 +668,13 @@ live ?v=105 · verified live (night spawn picks sahra, dance resolve pays +150 a
 - hint «سهرة شارع — اقرب واضرب رقصة معاهم», bubble «سهرة! سهرة! تعالوا», pay 150, resolve shows «رقصت معاهم وخدت بقشيش +150 ج.م» and adds +8 HP
 - 14 night spawns at 22:00 came out {sahra:6, wedding:3, breakdown:3, fire:2} — no crash/kid events at night
 - next deploy: bump `?v=106`
+
+## p82 — هليكوبتر الشرطة (police helicopter)
+live ?v=106 · verified live (heli rises at 4 stars, crimeTimer holds while it is up, 40s on / 26s off cycle, leaves below 4 stars, regression green)
+- new `heli` object + `buildHeli()` / `updateHeli(dt)`, called at the top of `updatePolice` so it also cleans up when stars hit 0
+- body, glass cabin, tail boom, skids, a 2-blade rotor that spins, a blinking red light, and a translucent beam cone whose `scale.y` is the heli's height so the light always lands on the street
+- hovers at 22 m (was 29, too high to see from the third-person camera) and circles the player slowly
+- while it is up it holds `state.crimeTimer >= 9`, so the wanted level stops cooling down: «هليكوبتر فوقك! النور عليك والشرطة شايفاك»
+- fuel cycle: 40 s on, then it flies off for 26 s («الهليكوبتر مشيت تشحن — اهرب دلوقتي»), so a 4-star chase is escapable and not a deadlock
+- the deactivation message is skipped when stars are already 0, so it never overwrites the arrest text
+- next deploy: bump `?v=107`
