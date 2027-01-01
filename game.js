@@ -2195,6 +2195,87 @@ const MECH=(function(){
   return o;
 })();
 
+/* p68: street race - «كابتن سامح» stands on the kerb with a start line */
+const RACER=(function(){
+  const p=makePerson({shirt:0x8e44ad,pants:0x24242c,skin:0xb57a4e});
+  p.group.position.set(-30,0.26,10.4);
+  p.group.rotation.y=Math.PI;
+  world.add(p.group);
+  const o={p:p,dir:0,speed:0,z:10.4,phase:0,role:'racer',chatCool:20};
+  peds.push(o);
+  const chk=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.06,0.9),
+    new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.9}));
+  for(let i=0;i<6;i++){
+    const q=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.05,0.7),
+      new THREE.MeshStandardMaterial({color:i%2?0x1a1a1a:0xf2f2f2,roughness:0.9}));
+    q.position.set(-32.4+i*0.8,0.05,7.6); world.add(q);
+  }
+  return o;
+})();
+const RACE_CPS=[[-62,6.4],[8,-6.4],[78,6.4],[34,-6.4]];
+let raceRing=null;
+function raceMarker(){
+  if(raceRing) return raceRing;
+  const g=new THREE.Group();
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(4.0,0.22,8,26),
+    new THREE.MeshBasicMaterial({color:0x38c6ff,transparent:true,opacity:0.9}));
+  ring.position.y=3.4; ring.rotation.y=Math.PI/2;
+  g.add(ring);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(3.9,3.9,6.8,20,1,true),
+    new THREE.MeshBasicMaterial({color:0x38c6ff,transparent:true,opacity:0.11,
+      side:THREE.DoubleSide,depthWrite:false}));
+  beam.position.y=3.4; g.add(beam);
+  g.visible=false; scene.add(g); raceRing=g;
+  return g;
+}
+function nearRacer(){
+  const v=state.driving; if(!v) return false;
+  return Math.hypot(v.obj.position.x-RACER.p.group.position.x,
+                   v.obj.position.z-RACER.p.group.position.z)<9.5 && Math.abs(v.speed)<6;
+}
+function startRace(){
+  if(state.race){ showZone('السباق شغال — كمّله'); return true; }
+  if(!state.driving){ showZone('اركب عربيتك الأول يا بطل'); return true; }
+  if(state.money<100){ showZone('الاشتراك ١٠٠ ج.م يا بطل'); return true; }
+  state.money-=100; updateHUD();
+  state.race={i:0,t:95};
+  const m=raceMarker(); m.visible=true;
+  const cp=RACE_CPS[0]; m.position.set(cp[0],0,cp[1]);
+  showZone('السباق بدأ! ٤ نقط و٩٥ ثانية — الجايزة ٥٠٠');
+  Sound.paper();
+  return true;
+}
+function endRace(win){
+  if(!state.race) return;
+  state.race=null;
+  if(raceRing) raceRing.visible=false;
+  if(win){
+    state.money+=500; updateHUD();
+    showZone('كسبت السباق! +٥٠٠ ج.م');
+    bubble(player.pos.x,2.6,player.pos.z,'جامد يا بطل!');
+    Sound.shop();
+  } else {
+    showZone('الوقت خلص — السباق اتلغى');
+  }
+}
+function updateRace(dt){
+  const r=state.race; if(!r) return;
+  const m=raceMarker();
+  m.rotation.y+=dt*0.9;
+  r.t-=dt;
+  if(r.t<=0){ endRace(false); return; }
+  const cp=RACE_CPS[r.i];
+  const d=Math.hypot(player.pos.x-cp[0], player.pos.z-cp[1]);
+  if(d<5.5){
+    r.i++;
+    if(r.i>=RACE_CPS.length){ endRace(true); return; }
+    const n=RACE_CPS[r.i];
+    m.position.set(n[0],0,n[1]);
+    showZone('نقطة '+r.i+' من '+RACE_CPS.length+' — كمّل!');
+    Sound.paper();
+  }
+}
+
 /* p66: بنزينة - fuel station at the kerb */
 const STATION={x:-100,z:9.6};
 (function(){
@@ -2824,6 +2905,20 @@ function drawMinimap(){
   // shop
   mctx.fillStyle='#e01127';
   mctx.fillRect(tx(SHOP.x0),tz(SHOP.z0),(SHOP.x1-SHOP.x0)*MSCALE,(SHOP.z1-SHOP.z0)*MSCALE);
+  // race checkpoint
+  if(state.race){
+    const rc=RACE_CPS[state.race.i];
+    if(rc){
+      const rx=tx(rc[0]), ry=tz(rc[1]);
+      if(rx>-12&&ry>-12&&rx<MAPW+12&&ry<MAPW+12){
+        const pl=3.4+1.2*Math.sin(performance.now()/200);
+        mctx.strokeStyle='#38c6ff'; mctx.lineWidth=2;
+        mctx.beginPath(); mctx.arc(rx,ry,pl+2.4,0,6.283); mctx.stroke();
+        mctx.fillStyle='#38c6ff';
+        mctx.beginPath(); mctx.arc(rx,ry,2.8,0,6.283); mctx.fill();
+      }
+    }
+  }
   // fuel station
   mctx.fillStyle='#2f9e6f';
   mctx.beginPath(); mctx.arc(tx(STATION.x),tz(STATION.z),4.4,0,6.283); mctx.fill();
@@ -3729,6 +3824,7 @@ function showTalk(who,line){
 function talkToPed(o){
   if(!o) return false;
   if(o.role==='mech') return talkMech(o);
+  if(o.role==='racer') return talkRacer(o);
   const t=pick(TALK_LINES);
   showTalk(t.who,t.line);
   bubble(o.p.group.position.x,2.35,o.p.group.position.z,t.line);
@@ -3775,12 +3871,29 @@ function talkMech(o){
   o.chatCool=16;
   return true;
 }
+function talkRacer(o){
+  const pos=o.p.group.position;
+  const say=function(who,line){
+    showTalk(who,line);
+    bubble(pos.x,2.35,pos.z,line);
+    if(o.p&&o.p.acts) playAct(o.p,'idle');
+    o.chatCool=16;
+    return true;
+  };
+  if(state.race) return say('كابتن سامح — سباق','كمّل السباق يا بطل، النقط الزرقا في الشارع');
+  if(!state.driving) return say('كابتن سامح — سباق','اركب عربيتك وارجعلي، ٤ نقط و٩٥ ثانية والجايزة ٥٠٠');
+  if(state.money<100) return say('كابتن سامح — سباق','الاشتراك ١٠٠ ج.م يا بطل، ارجع لما تجيب');
+  say('كابتن سامح — سباق','يلا بينا! ٤ نقط و٩٥ ثانية');
+  startRace();
+  return true;
+}
 function updateTalk(dt){
   if(talkTimer>0){ talkTimer-=dt; if(talkTimer<=0) elTalk.style.display='none'; }
 }
 
 function interact(){
   if(!state.playing) return;
+  if(state.driving && nearRacer()){ startRace(); return; }
   if(state.driving && nearFuel()){ refuel(); return; }
   if(state.event && !state.driving){
     const d=Math.hypot(player.pos.x-state.event.x, player.pos.z-state.event.z);
@@ -3926,6 +4039,7 @@ function updatePhase2(dt){
     updateFootCops(dt);
     updateBubbles(dt);
     updateJob();
+    updateRace(dt);
     updateStreetEvents(dt);
     updateTalk(dt);
     updateShopUI();
@@ -4054,6 +4168,10 @@ function tick(dt){
       elPrompt.style.display='block'; elPrompt.textContent='اتكلم مع الراجل — اضغط E';
       elHelp.classList.add('on');
     } else { elPrompt.style.display='none'; elHelp.classList.remove('on'); }
+  } else if(state.playing&&state.driving&&nearRacer()){
+    elPrompt.style.display='block'; elPrompt.textContent='ابدأ السباق — اضغط E';
+    elHelp.textContent='سباق';
+    elHelp.classList.add('on');
   } else if(state.playing&&state.driving&&nearFuel()){
     elPrompt.style.display='block'; elPrompt.textContent='فوّل العربية — اضغط E';
     elHelp.textContent='فوّل';
@@ -4159,4 +4277,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
