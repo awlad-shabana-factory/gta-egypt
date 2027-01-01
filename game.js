@@ -3647,6 +3647,47 @@ function policeShout(){
   showZone('الشرطة: '+line);
   return line;
 }
+
+/* ================= p76: اعتراض بوليسي ================= */
+let interceptT=10;
+function spawnIntercept(){
+  if(!state.driving) return null;
+  const v=state.driving;
+  if(Math.abs(v.speed)<6) return null;
+  const pc=policeCar();
+  if(!pc) return null;
+  const hd=v.heading;
+  const fx=Math.sin(hd), fz=Math.cos(hd);
+  const lanes=[0,6.2,-6.2,3.1,-3.1];
+  const dists=[62,74,50,86,96];
+  for(const ahead of dists){
+    for(const lane of lanes){
+      const ax=clamp(v.obj.position.x+fx*ahead,-186,186);
+      const az=clamp((Math.abs(fz)>0.7?v.obj.position.z+fz*ahead:lane),-7,7);
+      if(hits(ax,az,1.2)) continue;
+      const heading=Math.atan2(v.obj.position.x-ax, v.obj.position.z-az);
+      const car=addVehicle(pc.model,ax,az,heading,{ai:true,maxSpeed:38});
+      car.police=true; car.bar=pc.bar; car.barLight=pc.light; car.phase=rnd(0,6);
+      car.intercept=true; car.heading=heading; car.obj.rotation.y=heading;
+      police.push(car);
+      showZone('الشرطة بتقطع عليك الطريق من قدام!');
+      bubble(ax,2.5,az,'اقف مكانك!');
+      return car;
+    }
+  }
+  return null;
+}
+function updateIntercept(dt){
+  dt=dt||0.016;
+  if(state.stars<3 || !state.driving){ interceptT=10; return; }
+  interceptT-=dt;
+  if(interceptT>0) return;
+  interceptT=15;
+  /* never flood the street: an intercept car only comes while the chase is small */
+  if(police.length>5) return;
+  spawnIntercept();
+}
+
 function updateSpikes(dt){
   dt=dt||0.016;
   if(state.stars<=0){ if(spikes.length) clearSpikes(); spikeT=0; return; }
@@ -3688,6 +3729,7 @@ function updatePolice(dt){
   if(state.stars>=5) spawnBlockade(); else clearBlockade();
   spawnPolice();
   updateSpikes(dt);
+  updateIntercept(dt);
   let nearest=999;
   for(const p2 of police){
     const dd=Math.hypot(player.pos.x-p2.obj.position.x, player.pos.z-p2.obj.position.z);
@@ -4804,4 +4846,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,policeShout,updateSpikes,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,policeShout,updateSpikes,spawnIntercept,updateIntercept,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
