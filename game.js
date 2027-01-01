@@ -3924,7 +3924,7 @@ function startShopJob(){
 }
 
 /* ================= p72: معرض أولاد شبانة للعربيات ================= */
-const LOT={x0:-82,x1:-64,z0:13,z1:25};
+const LOT={x0:-82,x1:-56,z0:13,z1:25};
 const GARAGE={x0:-90,x1:-84,z0:14,z1:22};
 const SHOWROOM=[];
 function money(n){ return n.toLocaleString('en-US'); }
@@ -4010,12 +4010,15 @@ function buildShowroom(){
   scene.add(sign);
 
   const defs=[
-    {name:'توك توك',   price:2500, max:13, make:function(){ return makeTuktuk(); }},
-    {name:'سيدان',     price:5000, max:26, make:function(){ return makeSedanProc(0x2a6fb0); }},
-    {name:'ميكروباص',  price:8500, max:18, make:function(){ return makeMicrobusProc(); }}
+    {name:'توك توك',      price:2500,  max:13, make:function(){ return makeTuktuk(); }},
+    {name:'سيدان',        price:5000,  max:26, make:function(){ return makeSedanProc(0x2a6fb0); }},
+    {name:'تاكسي',        price:6500,  max:27, make:function(){ return makeTaxi(); }},
+    {name:'ميكروباص',     price:8500,  max:18, make:function(){ return makeMicrobusProc(); }},
+    {name:'ميكروباص كبير',price:11000, max:19, make:function(){ return makeMicrobus(); }},
+    {name:'أتوبيس',       price:16000, max:16, make:function(){ return makeBus(); }}
   ];
   for(let i=0;i<defs.length;i++){
-    const d=defs[i], x=LOT.x0+5.5+i*5.2;
+    const d=defs[i], x=LOT.x0+3.0+i*4.4;
     const v=addVehicle(d.make(), x, 19.4, Math.PI, {parked:true,maxSpeed:d.max});
     v.mine=false; v.showroom=true; v.price=d.price;
     const b=priceBoardTex(d.name,d.price);
