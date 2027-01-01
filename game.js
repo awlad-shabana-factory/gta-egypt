@@ -2238,15 +2238,27 @@ function startRace(){
   if(!state.driving){ showZone('اركب عربيتك الأول يا بطل'); return true; }
   if(state.money<100){ showZone('الاشتراك ١٠٠ ج.م يا بطل'); return true; }
   state.money-=100; updateHUD();
-  state.race={i:0,t:95};
+  state.race={i:0,t:95,ri:0,pause:0};
   const m=raceMarker(); m.visible=true;
   const cp=RACE_CPS[0]; m.position.set(cp[0],0,cp[1]);
-  showZone('السباق بدأ! ٤ نقط و٩٥ ثانية — الجايزة ٥٠٠');
+  const model=gltfVehicle('carB',4.6,'sedan',{tint:0x1f4fa8})||makeSedanProc(0x1f4fa8);
+  const rv=addVehicle(model, -24, 6.4, -Math.PI/2, {parked:false,maxSpeed:8});
+  rv.raceRival=true; rv.hp=100; rv.fuel=100;
+  state.race.rival=rv;
+  showZone('السباق بدأ! عربية تانية بتسابقك — ٤ نقط و٩٥ ثانية');
   Sound.paper();
   return true;
 }
-function endRace(win){
+function removeRival(){
+  const rv=state.race&&state.race.rival;
+  if(!rv) return;
+  const i=vehicles.indexOf(rv);
+  if(i>=0) vehicles.splice(i,1);
+  try{ scene.remove(rv.obj); }catch(e){}
+}
+function endRace(win,why){
   if(!state.race) return;
+  removeRival();
   state.race=null;
   if(raceRing) raceRing.visible=false;
   if(win){
@@ -2255,7 +2267,7 @@ function endRace(win){
     bubble(player.pos.x,2.6,player.pos.z,'جامد يا بطل!');
     Sound.shop();
   } else {
-    showZone('الوقت خلص — السباق اتلغى');
+    showZone(why==='rival'?'العربية التانية سبقتك — حاول تاني':'الوقت خلص — السباق اتلغى');
   }
 }
 function updateRace(dt){
@@ -2264,6 +2276,30 @@ function updateRace(dt){
   m.rotation.y+=dt*0.9;
   r.t-=dt;
   if(r.t<=0){ endRace(false); return; }
+  /* the rival car chases the same checkpoints, pausing at each one */
+  const rv=r.rival;
+  if(rv){
+    if(r.pause>0){ r.pause-=dt; rv.speed=0; }
+    else {
+      const tgt=RACE_CPS[Math.min(r.ri,RACE_CPS.length-1)];
+      const dx=tgt[0]-rv.obj.position.x, dz=tgt[1]-rv.obj.position.z;
+      const want=Math.atan2(dx,dz);
+      let dh=want-rv.heading;
+      while(dh>Math.PI) dh-=Math.PI*2;
+      while(dh<-Math.PI) dh+=Math.PI*2;
+      rv.heading+=clamp(dh,-1.7*dt,1.7*dt);
+      rv.speed=Math.min(rv.maxSpeed,rv.speed+5*dt);
+      rv.obj.position.x+=Math.sin(rv.heading)*rv.speed*dt;
+      rv.obj.position.z+=Math.cos(rv.heading)*rv.speed*dt;
+      rv.obj.rotation.y=rv.heading;
+      rv.wheelSpin+=rv.speed*dt/0.36;
+      for(const w of rv.wheels) w.rotation.x=rv.wheelSpin;
+      if(Math.hypot(dx,dz)<6.5){
+        r.ri++; r.pause=1.8;
+        if(r.ri>=RACE_CPS.length){ endRace(false,'rival'); return; }
+      }
+    }
+  }
   const cp=RACE_CPS[r.i];
   const d=Math.hypot(player.pos.x-cp[0], player.pos.z-cp[1]);
   if(d<5.5){
@@ -4277,4 +4313,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
