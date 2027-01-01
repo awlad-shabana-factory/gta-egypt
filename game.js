@@ -3143,6 +3143,11 @@ function updateDriving(dt){
     if(imp>8){
       const wasFine=v.hp;
       v.hp=Math.max(0,v.hp-(imp-8)*2.4);
+      if(state.job&&state.job.kind==='shop'&&!state.job.dmg){
+        state.job.dmg=true;
+        state.job.pay=Math.round(state.job.pay*0.6);
+        showZone('الطلبية اتخربت من الخبطة — الأجر نقص');
+      }
       if(wasFine>0&&v.hp<=0) showZone('العربية باظت — كلم الأسطى سيد يصلّحها');
       else if(wasFine>=50&&v.hp<50) showZone('العربية بقت تعبانة — الأسطى سيد بيصلّح');
     }
@@ -3731,6 +3736,39 @@ function startFoalJob(){
   Sound.paper();
   showZone('طلب فول: '+addr+' — روح بالعربية');
 }
+/* p71: أولاد شبانة delivery - carry a box, don't crash it, don't be late */
+const SHOP_ADDRS=['شارع الجيزة — قدام المحل','فيصل — عمارة الأمل','الهرم — جنب الصيدلية',
+  'شارع مراد — الدور التاني','كورنيش النيل — برج النخيل','ترسا — آخر الشارع'];
+let shopBox=null;
+function boxMesh(){
+  if(shopBox) return shopBox;
+  const c=cv(256,160), g=c.getContext('2d');
+  g.fillStyle='#f6efe2'; g.fillRect(0,0,256,160);
+  g.strokeStyle='#e01127'; g.lineWidth=8; g.strokeRect(6,6,244,148);
+  g.fillStyle='#e01127'; g.font='700 40px Cairo, Tahoma, sans-serif';
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillText('أولاد شبانة',128,60);
+  g.fillStyle='#7a5a2e'; g.font='700 24px Cairo, Tahoma, sans-serif';
+  g.fillText('حلويات شرقية',128,108);
+  const tex=new THREE.CanvasTexture(c);
+  shopBox=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.66,0.8),
+    new THREE.MeshStandardMaterial({map:tex,roughness:0.9}));
+  shopBox.visible=false;
+  scene.add(shopBox);
+  return shopBox;
+}
+function startShopJob(){
+  if(state.job){ showZone('عندك شغل شغال — كمّله الأول'); return; }
+  const addr=pick(SHOP_ADDRS);
+  state.job={kind:'shop',addr:addr,x:rnd(-150,150),z:(Math.random()<0.5?6.2:-6.2),
+    pay:260,t:95,late:false,dmg:false};
+  jobMarker.material.color.setHex(0xe23b4e);
+  jobMarker.position.set(state.job.x,0.2,state.job.z);
+  jobMarker.visible=true;
+  boxMesh().visible=true;
+  Sound.paper();
+  showZone('طلبية أولاد شبانة: '+addr+' — ٩٥ ثانية، وخد بالك متخبطش');
+}
 /* ================= p62: street events ================= */
 const EV_SPOTS=[[-62,6.4],[44,-6.4],[-118,-6.4],[98,6.4],[24,9.8],[-34,-9.8],[136,6.4],[-166,6.4],[8,6.4],[-88,9.8]];
 let evGroup=null, evFlames=[];
@@ -3967,9 +4005,28 @@ function interact(){
   if(talkToPed(nearestPed())) return;
 }
 
-function updateJob(){
+function updateJob(dt){
   if(!state.job) return;
+  dt=dt||0.016;
   jobMarker.rotation.y+=0.02;
+  if(shopBox&&shopBox.visible){
+    const v=state.driving;
+    if(v){
+      shopBox.position.set(v.obj.position.x,2.5,v.obj.position.z);
+      shopBox.rotation.y=v.heading;
+    } else {
+      shopBox.position.set(player.pos.x,2.5,player.pos.z);
+      shopBox.rotation.y=player.heading;
+    }
+  }
+  if(state.job.kind==='shop'&&!state.job.late){
+    state.job.t-=dt;
+    if(state.job.t<=0){
+      state.job.late=true;
+      state.job.pay=Math.round(state.job.pay*0.5);
+      showZone('اتأخرت على الطلبية — الأجر نقص');
+    }
+  }
   const d=Math.hypot(player.pos.x-state.job.x, player.pos.z-state.job.z);
   if(d<4.5 && state.driving){
     if(state.job.kind==='taxi' && state.job.stage===0){
@@ -3990,9 +4047,14 @@ function updateJob(){
       showZone('وصّلت الفول +'+state.job.pay+' ج.م');
       bubble(player.pos.x,2.6,player.pos.z,'تسلم إيدك يا أسطى');
       Sound.paper();
+    } else if(state.job.kind==='shop'){
+      showZone('وصّلت طلبية المحل +'+state.job.pay+' ج.م');
+      bubble(player.pos.x,2.6,player.pos.z,'تسلم إيدك، حلويات أولاد شبانة دي حكاية');
+      Sound.paper();
     } else {
       showZone('وصلت التوصيلة +'+state.job.pay+' ج.م');
     }
+    if(shopBox) shopBox.visible=false;
     state.job=null;
     jobMarker.visible=false;
     jobMarker.material.color.setHex(0xffcc33);
@@ -4050,6 +4112,7 @@ if(elShop){
     else if(act==='car'){ Sound.paper(); buyCar(); }
     else if(act==='job') startJob();
     else if(act==='taxi') startTaxi();
+    else if(act==='shopjob'){ Sound.paper(); startShopJob(); }
   });
 }
 
@@ -4101,7 +4164,7 @@ function updatePhase2(dt){
     updatePolice(dt);
     updateFootCops(dt);
     updateBubbles(dt);
-    updateJob();
+    updateJob(dt);
     updateRace(dt);
     updateStreetEvents(dt);
     updateTalk(dt);
@@ -4344,4 +4407,4 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
