@@ -4091,7 +4091,9 @@ function spawnStreetEvent(kind,x,z){
   clearStreetEvent();
   if(typeof x!=='number'||typeof z!=='number'){ const sp=EV_SPOTS[rndi(0,EV_SPOTS.length-1)]; x=sp[0]; z=sp[1]; }
   const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g); evGroup=g;
-  kind=kind||pick(['crash','fire','kid','wedding','breakdown']);
+  /* p81: بعد المغرب الشارع بيسهر - سهرة شارع بدل حوادث الصبح */
+  const night=(typeof nightF==='number' && nightF>0.55);
+  kind=kind||(night?pick(['sahra','wedding','sahra','fire','breakdown']):pick(['crash','fire','kid','wedding','breakdown']));
   let hint='', pay=0, say='';
   if(kind==='crash'){
     const body=evBox(4.4,1.0,1.9,0x8e2b2b); body.position.set(0,0.75,0); body.rotation.z=0.22; g.add(body);
@@ -4130,6 +4132,32 @@ function spawnStreetEvent(kind,x,z){
       hd.position.set(-1.4+i*1.0,1.5+1.12,0.55*(i%2?1:-1)); g.add(hd);
     }
     hint='زفة عريس — زمّر لهم'; pay=60; say='عقبالك يا معلم!';
+  } else if(kind==='sahra'){
+    /* a street party: canopy, coloured bulbs, a singer and dancers */
+    const tent=evBox(5.2,0.16,3.4,0x1d2b3a); tent.position.set(0,2.9,0); g.add(tent);
+    for(const dx of [-2.4,2.4]){
+      const p1=evBox(0.12,2.9,0.12,0x3a4655); p1.position.set(dx,1.45,-1.5); g.add(p1);
+      const p2=evBox(0.12,2.9,0.12,0x3a4655); p2.position.set(dx,1.45,1.5); g.add(p2);
+    }
+    const cols=[0xff4d4d,0x4dff88,0x4d9bff,0xffe14d,0xff4dd2];
+    for(let i=0;i<7;i++){
+      const b=new THREE.Mesh(new THREE.SphereGeometry(0.13,10,8),
+        new THREE.MeshBasicMaterial({color:cols[i%cols.length]}));
+      b.position.set(-2.4+i*0.8,2.72,(i%2?1.2:-1.2)); g.add(b);
+    }
+    const stage=evBox(3.0,0.3,1.8,0x2a3340); stage.position.set(0,0.15,0); g.add(stage);
+    const singer=evBox(0.5,1.0,0.3,0x8a1c4a); singer.position.set(0,0.85,0); g.add(singer);
+    const shead=new THREE.Mesh(new THREE.SphereGeometry(0.2,12,10), new THREE.MeshLambertMaterial({color:0xc79a6b}));
+    shead.position.set(0,1.5,0); g.add(shead);
+    const mic=evBox(0.05,0.28,0.05,0x222222); mic.position.set(0.3,1.35,0.1); g.add(mic);
+    const spk=evBox(0.6,0.9,0.5,0x15181e); spk.position.set(-2.1,0.45,0.6); g.add(spk);
+    for(let i=0;i<4;i++){
+      const d=evBox(0.48,0.95,0.28,i%2?0x2f7a5a:0x6a3a7a);
+      d.position.set(-1.2+i*0.85,0.5,1.25); g.add(d);
+      const hd=new THREE.Mesh(new THREE.SphereGeometry(0.18,12,10), new THREE.MeshLambertMaterial({color:0xc79a6b}));
+      hd.position.set(-1.2+i*0.85,1.08,1.25); g.add(hd);
+    }
+    hint='سهرة شارع — اقرب واضرب رقصة معاهم'; pay=150; say='إيه الجمال ده! خد بقشيش يا معلم';
   } else if(kind==='breakdown'){
     const car=evBox(4.0,0.92,1.8,0x2b3a55); car.position.set(0,0.76,0); g.add(car);
     const cab=evBox(2.0,0.75,1.7,0x223049); cab.position.set(-0.4,1.45,0); g.add(cab);
@@ -4150,8 +4178,8 @@ function spawnStreetEvent(kind,x,z){
     hint='طفل تايه في الشارع'; pay=70; say='شكراً يا عم! أنا كنت خايف';
   }
   state.event={kind:kind,x:x,z:z,hint:hint,pay:pay,say:say,age:0};
-  bubble(x,2.4,z,kind==='crash'?'حد يساعدني!':(kind==='fire'?'حريقة! حريقة!':
-    (kind==='wedding'?'زغرطوا يا بنات!':(kind==='breakdown'?'العربية وقفت ومش عارف أعمل إيه':'أنا تايه…'))));
+  bubble(x,2.4,z,kind==='sahra'?'سهرة! سهرة! تعالوا':(kind==='crash'?'حد يساعدني!':(kind==='fire'?'حريقة! حريقة!':
+    (kind==='wedding'?'زغرطوا يا بنات!':(kind==='breakdown'?'العربية وقفت ومش عارف أعمل إيه':'أنا تايه…')))));
   if(kind==='wedding'&&Sound&&Sound.horn) Sound.horn();
   showZone(hint);
   Sound.paper();
@@ -4160,7 +4188,8 @@ function spawnStreetEvent(kind,x,z){
 function resolveStreetEvent(){
   const ev=state.event; if(!ev) return;
   state.money+=ev.pay; updateHUD();
-  showZone((ev.kind==='wedding'?'زمّرت للعريس +':'ساعدت الراجل +')+ev.pay+' ج.م');
+  showZone((ev.kind==='sahra'?'رقصت معاهم وخدت بقشيش +':(ev.kind==='wedding'?'زمّرت للعريس +':'ساعدت الراجل +'))+ev.pay+' ج.م');
+  if(ev.kind==='sahra'){ state.hp=Math.min(100,state.hp+8); updateHUD(); }
   bubble(player.pos.x,2.6,player.pos.z,ev.say);
   Sound.paper();
   clearStreetEvent();
