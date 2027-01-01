@@ -2527,6 +2527,7 @@ $('bRun').addEventListener('pointerdown',function(e){ e.preventDefault(); state.
 $('bCar').addEventListener('pointerdown',function(e){ e.preventDefault(); toggleVehicle(); });
 if($('prompt')) $('prompt').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(); });
+if($('bBuy')) $('bBuy').addEventListener('pointerdown',function(e){ e.preventDefault(); buyShowroomCar(); });
 $('bCam').addEventListener('pointerdown',function(e){ e.preventDefault(); state.camDist = state.camDist>8?3.6:(state.camDist>6?9.2:7.2); });
 $('bHelp').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 
@@ -2708,6 +2709,7 @@ function toggleVehicle(){
   } else {
     const v=nearestVehicle();
     if(!v) return;
+    if(v.showroom && !v.mine){ showZone('العربية دي للبيع — '+money(v.price||0)+' ج.م. دوس اشتري'); return; }
     state.driving=v;
     if(v.parked && !v.mine && !v.stolen){
       v.stolen=true;
@@ -2938,6 +2940,13 @@ function drawMinimap(){
       mctx.beginPath(); mctx.arc(ex,ey,3.0,0,6.283); mctx.fill();
     }
   }
+  // car lot
+  mctx.fillStyle='#f2c14e';
+  mctx.fillRect(tx(LOT.x0),tz(LOT.z0),(LOT.x1-LOT.x0)*MSCALE,(LOT.z1-LOT.z0)*MSCALE);
+  mctx.fillStyle='#1b2230';
+  mctx.font='700 9px Cairo, Tahoma, sans-serif';
+  mctx.textAlign='center';
+  mctx.fillText('معرض',tx((LOT.x0+LOT.x1)/2),tz((LOT.z0+LOT.z1)/2)+3);
   // shop
   mctx.fillStyle='#e01127';
   mctx.fillRect(tx(SHOP.x0),tz(SHOP.z0),(SHOP.x1-SHOP.x0)*MSCALE,(SHOP.z1-SHOP.z0)*MSCALE);
@@ -3769,6 +3778,151 @@ function startShopJob(){
   Sound.paper();
   showZone('طلبية أولاد شبانة: '+addr+' — ٩٥ ثانية، وخد بالك متخبطش');
 }
+
+/* ================= p72: معرض أولاد شبانة للعربيات ================= */
+const LOT={x0:-82,x1:-64,z0:13,z1:25};
+const SHOWROOM=[];
+function money(n){ return n.toLocaleString('en-US'); }
+function lotCanvasTex(w,h,draw){
+  const c=cv(w,h), g=c.getContext('2d');
+  draw(g,w,h);
+  return tex(c);
+}
+function lotSign(){
+  const t=lotCanvasTex(1024,256,function(g,W,H){
+    g.fillStyle='#0b1a2b'; g.fillRect(0,0,W,H);
+    g.strokeStyle='#f2c14e'; g.lineWidth=10; g.strokeRect(10,10,W-20,H-20);
+    g.textAlign='center'; g.textBaseline='middle';
+    g.fillStyle='#f7d774'; g.font='900 92px Cairo, Tahoma, sans-serif';
+    g.fillText('معرض أولاد شبانة للعربيات',W/2,96);
+    g.fillStyle='#cfe3ff'; g.font='700 52px Cairo, Tahoma, sans-serif';
+    g.fillText('عربيات مستعملة — أسعار مضمونة',W/2,182);
+  });
+  const g=new THREE.Group();
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(5.4,1.35),
+    new THREE.MeshBasicMaterial({map:t,side:THREE.DoubleSide}));
+  board.position.y=3.1; g.add(board);
+  const postMat=new THREE.MeshLambertMaterial({color:0x2b2f36});
+  for(const dx of [-2.3,2.3]){
+    const p=new THREE.Mesh(new THREE.BoxGeometry(0.18,3.5,0.18),postMat);
+    p.position.set(dx,1.55,0); g.add(p);
+  }
+  return g;
+}
+function priceBoardTex(name,price){
+  const c=cv(320,190);
+  function draw(g){
+    g.clearRect(0,0,320,190);
+    g.fillStyle='#f7f4ec'; g.fillRect(0,0,320,190);
+    g.strokeStyle='#c8102e'; g.lineWidth=10; g.strokeRect(8,8,304,174);
+    g.textAlign='center'; g.textBaseline='middle';
+    g.fillStyle='#1b2230'; g.font='900 46px Cairo, Tahoma, sans-serif';
+    g.fillText(name,160,62);
+    g.fillStyle='#0e7c5a'; g.font='900 54px Cairo, Tahoma, sans-serif';
+    g.fillText(money(price)+' ج.م',160,128);
+    g.fillStyle='#8a5a1e'; g.font='700 26px Cairo, Tahoma, sans-serif';
+    g.fillText('دوس اشتري',160,168);
+  }
+  draw(c.getContext('2d'));
+  const t=new THREE.CanvasTexture(c);
+  t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=4;
+  return {canvas:c,tex:t,draw:draw};
+}
+function soldBoardTex(b){
+  const g=b.canvas.getContext('2d');
+  g.fillStyle='#1b2230'; g.fillRect(0,0,320,190);
+  g.strokeStyle='#f2c14e'; g.lineWidth=10; g.strokeRect(8,8,304,174);
+  g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='#f7d774'; g.font='900 62px Cairo, Tahoma, sans-serif';
+  g.fillText('اتباعت',160,84);
+  g.fillStyle='#cfe3ff'; g.font='700 30px Cairo, Tahoma, sans-serif';
+  g.fillText('مبروك يا باشا',160,142);
+  b.tex.needsUpdate=true;
+}
+function buildShowroom(){
+  /* asphalt floor with painted parking lines */
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(LOT.x1-LOT.x0, LOT.z1-LOT.z0),
+    new THREE.MeshStandardMaterial({color:0x34383e,roughness:0.96,metalness:0.02}));
+  floor.rotation.x=-Math.PI/2;
+  floor.position.set((LOT.x0+LOT.x1)/2, 0.14, (LOT.z0+LOT.z1)/2);
+  scene.add(floor);
+  const lineMat=new THREE.MeshStandardMaterial({color:0xe6e6e6,roughness:0.9});
+  for(let i=0;i<4;i++){
+    const ln=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.02,10.4),lineMat);
+    ln.position.set(LOT.x0+3.0+i*5.2, 0.16, 18.9);
+    scene.add(ln);
+  }
+  const kerbMat=new THREE.MeshStandardMaterial({color:0xb9b2a4,roughness:0.9});
+  const kerb=new THREE.Mesh(new THREE.BoxGeometry(LOT.x1-LOT.x0+0.6,0.16,0.3),kerbMat);
+  kerb.position.set((LOT.x0+LOT.x1)/2,0.14,LOT.z0-0.15);
+  scene.add(kerb);
+
+  /* sign facing the street */
+  const sign=lotSign();
+  sign.position.set(LOT.x0+2.9, 1.5, LOT.z0+0.35);
+  sign.rotation.y=Math.PI;
+  scene.add(sign);
+
+  const defs=[
+    {name:'توك توك',   price:2500, max:13, make:function(){ return makeTuktuk(); }},
+    {name:'سيدان',     price:5000, max:26, make:function(){ return makeSedanProc(0x2a6fb0); }},
+    {name:'ميكروباص',  price:8500, max:18, make:function(){ return makeMicrobusProc(); }}
+  ];
+  for(let i=0;i<defs.length;i++){
+    const d=defs[i], x=LOT.x0+5.5+i*5.2;
+    const v=addVehicle(d.make(), x, 19.4, Math.PI, {parked:true,maxSpeed:d.max});
+    v.mine=false; v.showroom=true; v.price=d.price;
+    const b=priceBoardTex(d.name,d.price);
+    const board=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.15),
+      new THREE.MeshBasicMaterial({map:b.tex,side:THREE.DoubleSide}));
+    const postMat=new THREE.MeshLambertMaterial({color:0x2b2f36});
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.1,1.0,0.1),postMat);
+    post.position.set(x,0.55,16.4);
+    board.position.set(x,1.45,16.4);
+    board.rotation.y=Math.PI;
+    scene.add(post); scene.add(board);
+    SHOWROOM.push({v:v,name:d.name,price:d.price,board:board,bt:b,sold:false});
+  }
+}
+let nearShow=null, elBuy=null;
+function updateShowroom(){
+  if(!elBuy) elBuy=document.getElementById('bBuy');
+  nearShow=null;
+  if(!state.driving){
+    let bd=3.6;
+    for(const s of SHOWROOM){
+      if(s.sold) continue;
+      const d=Math.hypot(s.v.obj.position.x-player.pos.x, s.v.obj.position.z-player.pos.z);
+      if(d<bd){ bd=d; nearShow=s; }
+    }
+  }
+  if(elBuy) elBuy.style.display=nearShow?'flex':'none';
+  if(nearShow && zoneTimer<=0 && (showCool||0)<=0){
+    showZone(nearShow.name+' للبيع — '+money(nearShow.price)+' ج.م. دوس اشتري العربية');
+    showCool=4.0;
+  }
+}
+let showCool=0;
+function buyShowroomCar(){
+  const s=nearShow||null;
+  if(!s){ showZone('روح للمعرض الأول — آخر الشارع شمال'); return; }
+  if(s.sold) return;
+  if(state.money<s.price){
+    Sound.init();
+    showZone('معاكش كفاية — '+s.name+' بـ'+money(s.price)+' ج.م');
+    bubble(s.v.obj.position.x,2.4,s.v.obj.position.z,'مش معاك يا باشا؟');
+    return;
+  }
+  state.money-=s.price;
+  updateHUD();
+  Sound.paper();
+  s.sold=true; s.v.mine=true; s.v.price=0;
+  soldBoardTex(s.bt);
+  bubble(s.v.obj.position.x,2.5,s.v.obj.position.z,'مبروك يا باشا!');
+  showZone('مبروك! '+s.name+' بقت بتاعتك — '+money(s.price)+' ج.م');
+}
+
 /* ================= p62: street events ================= */
 const EV_SPOTS=[[-62,6.4],[44,-6.4],[-118,-6.4],[98,6.4],[24,9.8],[-34,-9.8],[136,6.4],[-166,6.4],[8,6.4],[-88,9.8]];
 let evGroup=null, evFlames=[];
@@ -4109,7 +4263,7 @@ if(elShop){
     const act=b.getAttribute('data-act');
     if(act==='food'){ buyFood(); }
     else if(act==='clothes'){ Sound.paper(); buyClothes(); }
-    else if(act==='car'){ Sound.paper(); buyCar(); }
+    else if(act==='car'){ Sound.paper(); showZone('معرض العربيات في آخر الشارع شمال — عربيات بأسعار مختلفة'); }
     else if(act==='job') startJob();
     else if(act==='taxi') startTaxi();
     else if(act==='shopjob'){ Sound.paper(); startShopJob(); }
@@ -4169,6 +4323,8 @@ function updatePhase2(dt){
     updateStreetEvents(dt);
     updateTalk(dt);
     updateShopUI();
+    updateShowroom();
+    if(showCool>0) showCool-=dt;
   }catch(e){ fatal('P2: '+(e&&e.message||e)); }
   hudTick+=dt;
   if(hudTick>0.25){ hudTick=0; updateHUD(); }
@@ -4407,4 +4563,5 @@ boot();
   if(pb){ pb.disabled=false; pb.textContent='ابدأ اللعب'; }
 })();
 PERF.bootMs=Math.round(performance.now());
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+try{ buildShowroom(); }catch(e){ console.warn('showroom failed',e); }
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
