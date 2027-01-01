@@ -4582,6 +4582,7 @@ function autoPerfTick(dt){
 function updatePhase2(dt){
   try{
     autoPerfTick(dt);
+    saveTick(dt);
     checkCrime(dt);
     updatePolice(dt);
     updateFootCops(dt);
@@ -4834,6 +4835,53 @@ boot();
 PERF.bootMs=Math.round(performance.now());
 try{ buildShowroom(); }catch(e){ console.warn('showroom failed',e); }
 
+/* ================= p79: الفلوس والعربيات بتتحفظ ================= */
+const SAVE_KEY='gta_save_v1';
+let saveT=0, saveLoaded=false;
+function saveProgress(){
+  try{
+    const owned=[];
+    for(const s2 of SHOWROOM){ if(s2.sold) owned.push(s2.name); }
+    const data={money:Math.round(state.money), clothes:state.clothes|0, owned:owned,
+      clothesName:(CLOTHES[state.clothes]||{}).name||''};
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    return data;
+  }catch(e){ return null; }
+}
+function loadProgress(){
+  let data=null;
+  try{ data=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); }catch(e){ data=null; }
+  if(!data || typeof data.money!=='number') return null;
+  state.money=Math.max(0,Math.round(data.money));
+  if(typeof data.clothes==='number' && CLOTHES[data.clothes]){
+    state.clothes=data.clothes;
+    const c=CLOTHES[state.clothes];
+    if(playerChar) recolorCharacter(playerChar.group,{shirt:c.shirt,pants:c.pants,skin:0xc98a5b,hair:0x141010,shoe:0xe8e8e8});
+  }
+  const owned=data.owned||[];
+  for(const s2 of SHOWROOM){
+    if(owned.indexOf(s2.name)<0) continue;
+    s2.sold=true; s2.v.mine=true; s2.v.price=0;
+    try{ soldBoardTex(s2.bt); }catch(e){}
+    /* the car you already own waits for you in the garage */
+    const gx=(GARAGE.x0+GARAGE.x1)/2, gz=(GARAGE.z0+GARAGE.z1)/2;
+    s2.v.obj.position.set(gx,0,gz); s2.v.heading=Math.PI; s2.v.obj.rotation.y=Math.PI;
+    state.garageCar=s2.v;
+  }
+  saveLoaded=true;
+  updateHUD();
+  if(owned.length || data.money) showZone('رجعتلك بفلوسك وعربياتك يا باشا — ' + Math.round(data.money).toLocaleString('en-US') + ' ج.م');
+  return data;
+}
+function saveTick(dt){
+  saveT+=dt;
+  if(saveT<6) return;
+  saveT=0;
+  saveProgress();
+}
+
+try{ if(!new URLSearchParams(location.search).has('auto') && !new URLSearchParams(location.search).has('fresh')) loadProgress(); }catch(e){ console.warn('load failed',e); }
+
 /* ================= p74: جراج أولاد شبانة ================= */
 let garageCool=0, elGarage=null;
 function inGarage(x,z){ return x>GARAGE.x0 && x<GARAGE.x1 && z>GARAGE.z0 && z<GARAGE.z1; }
@@ -4902,4 +4950,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,policeShout,updateSpikes,spawnIntercept,updateIntercept,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
