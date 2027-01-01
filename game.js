@@ -3586,10 +3586,108 @@ function busted(){
   showZone('اتقبض عليك — غرامة ٥٠٠ ج.م');
   updateHUD();
 }
+
+/* ================= p75: أسلاك شوكة + مكبر صوت الشرطة ================= */
+const spikes=[];
+const SPIKE_LINES=['قف مكانك!','نزّل نفسك من العربية!','إحنا عارفينك، وقّف حالاً','الشوارع مقفولة عليك'];
+let spikeT=0, shoutCool=8;
+function spikeMesh(){
+  const g=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.06,1.15),
+    new THREE.MeshStandardMaterial({color:0x2c3037,roughness:0.9}));
+  base.position.y=0.03; g.add(base);
+  const spikeMat=new THREE.MeshStandardMaterial({color:0xb9c0c8,metalness:0.6,roughness:0.35});
+  for(let i=0;i<7;i++){
+    const sp=new THREE.Mesh(new THREE.ConeGeometry(0.075,0.3,4),spikeMat);
+    sp.position.set(-1.4+i*0.47,0.19,0); g.add(sp);
+  }
+  const stripeMat=new THREE.MeshStandardMaterial({color:0xf2c14e,roughness:0.8});
+  for(const dz of [-0.52,0.52]){
+    const st=new THREE.Mesh(new THREE.BoxGeometry(3.4,0.02,0.12),stripeMat);
+    st.position.set(0,0.07,dz); g.add(st);
+  }
+  return g;
+}
+function dropSpikes(){
+  if(!state.driving) return null;
+  const v=state.driving;
+  const hd=v.heading;
+  const fx=Math.sin(hd), fz=Math.cos(hd);
+  for(const ahead of [44,56,34,68]){
+    const ax=clamp(v.obj.position.x+fx*ahead,-188,188);
+    const az=clamp(v.obj.position.z+fz*ahead,-6,6);
+    if(hits(ax,az,2.0)) continue;
+    const m=spikeMesh();
+    m.position.set(ax,0.16,az);
+    m.rotation.y=hd+Math.PI/2;
+    scene.add(m);
+    spikes.push({m:m,x:ax,z:az,t:30,used:false});
+    showZone('الشرطة رمت أسلاك شوكة في طريقك — خد بالك!');
+    return spikes[spikes.length-1];
+  }
+  return null;
+}
+function clearSpikes(){
+  for(const s of spikes){
+    scene.remove(s.m);
+    s.m.traverse(function(o){ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); });
+  }
+  spikes.length=0;
+}
+function policeShout(){
+  if(!police.length) return null;
+  let best=null, bd=1e9;
+  for(const p2 of police){
+    const d=Math.hypot(player.pos.x-p2.obj.position.x, player.pos.z-p2.obj.position.z);
+    if(d<bd){ bd=d; best=p2; }
+  }
+  if(!best||bd>52) return null;
+  const line=pick(SPIKE_LINES);
+  bubble(best.obj.position.x,2.6,best.obj.position.z,line);
+  showZone('الشرطة: '+line);
+  return line;
+}
+function updateSpikes(dt){
+  dt=dt||0.016;
+  if(state.stars<=0){ if(spikes.length) clearSpikes(); spikeT=0; return; }
+  if(shoutCool>0) shoutCool-=dt;
+  else if(state.stars>=2){ shoutCool=13; policeShout(); }
+  spikeT+=dt;
+  if(state.stars>=2 && state.driving && Math.abs(state.driving.speed)>7 && spikeT>21){
+    spikeT=0;
+    if(spikes.length<2) dropSpikes();
+  }
+  const v=state.driving;
+  for(let i=spikes.length-1;i>=0;i--){
+    const s=spikes[i];
+    s.t-=dt;
+    if(s.t<=0){ scene.remove(s.m); spikes.splice(i,1); continue; }
+    if(s.used || !v) continue;
+    if(Math.hypot(v.obj.position.x-s.x, v.obj.position.z-s.z)<1.7){
+      s.used=true;
+      v.speed*=0.42;
+      v.hp=Math.max(0,v.hp-14);
+      v.spikeT=2.6;
+      Sound.init();
+      flashRed(0.5);
+      showZone('العجلات اتخرمت! العربية بقت بتحدف — هاتها الجراج');
+      bubble(v.obj.position.x,2.5,v.obj.position.z,'الشوكة خرمت الكاوتش!');
+      updateHUD();
+    }
+  }
+  /* a punctured car pulls to one side until it is repaired */
+  if(v && v.spikeT>0){
+    v.spikeT-=dt;
+    v.heading+=Math.sin(performance.now()/90)*dt*0.55;
+    if(v.spikeT<=0) v.spikeT=0;
+  }
+}
+
 function updatePolice(dt){
   if(state.stars<=0){ if(police.length) clearPolice(); Sound.siren(0); return; }
   if(state.stars>=5) spawnBlockade(); else clearBlockade();
   spawnPolice();
+  updateSpikes(dt);
   let nearest=999;
   for(const p2 of police){
     const dd=Math.hypot(player.pos.x-p2.obj.position.x, player.pos.z-p2.obj.position.z);
@@ -4706,4 +4804,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,policeShout,updateSpikes,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
