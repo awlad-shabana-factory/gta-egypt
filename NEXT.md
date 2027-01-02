@@ -711,3 +711,11 @@ live ?v=110 · verified live (both spawn from the day pool, resolve pays 80 / 10
 - the day pool is now `['crash','fire','kid','wedding','breakdown','food','food','fight','thief']`; the night pool is untouched
 - the bubble text moved from a deeply nested ternary to an `EV_BUBBLE` lookup map — adding a kind no longer needs another closing paren (that chain bit me twice)
 - next deploy: bump `?v=111`
+
+## p87 — نيترو (nitro boost)
+live ?v=111 · verified live (speed reaches 26×1.45=37.7 while holding accelerate+nitro, fuel drops, charge drains and recharges, flames visible, regression green)
+- new `nitro={on,charge,max:3}`; while on and moving it adds 9.5 m/s² and lifts the speed cap by 1.45×, burns fuel at 1.1/s, and the charge refills at 0.20/s when off
+- blue exhaust flames with a white core on a separate `nitroFlames` group placed behind the car each frame (it has to be its own scene group, not a child of the vehicle, because the vehicle group is rebuilt per model)
+- `#bNitro` button in index.html, shown by `nitroTick` only while driving, dimmed when the charge is low; hold to boost
+- nitro alone will not hold speed: with no throttle the 0.85/s drag eats the boost, so it is meant to be used while accelerating
+- next deploy: bump `?v=112`

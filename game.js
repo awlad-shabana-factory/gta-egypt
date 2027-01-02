@@ -2527,6 +2527,15 @@ $('bRun').addEventListener('pointerdown',function(e){ e.preventDefault(); state.
 $('bCar').addEventListener('pointerdown',function(e){ e.preventDefault(); toggleVehicle(); });
 if($('prompt')) $('prompt').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(); });
+(function(){
+  const b=document.getElementById('bNitro');
+  if(!b) return;
+  b.addEventListener('pointerdown',function(e){ e.preventDefault(); if(state.driving){ nitro.on=true; Sound.init(); } });
+  const off=function(){ nitro.on=false; };
+  b.addEventListener('pointerup',off);
+  b.addEventListener('pointercancel',off);
+  b.addEventListener('pointerleave',off);
+})();
 if($('bBuy')) $('bBuy').addEventListener('pointerdown',function(e){ e.preventDefault(); buyShowroomCar(); });
 if($('bGarage')) $('bGarage').addEventListener('pointerdown',function(e){ e.preventDefault(); fetchGarageCar(); });
 if($('bPaint')) $('bPaint').addEventListener('pointerdown',function(e){ e.preventDefault(); paintGarageCar(); });
@@ -3122,6 +3131,53 @@ function updateCarSmoke(v,dt){
   carSmoke.material.opacity=k*(0.55+0.2*Math.sin(t*3));
   carSmoke.visible=k>0.01;
 }
+/* --- p87: نيترو — دفعة سرعة قصيرة بتحرق بنزين --- */
+const nitro={on:false,charge:3.0,max:3.0};
+let nitroFlames=null;
+function buildNitroFlames(){
+  const g=new THREE.Group();
+  for(const dx of [-0.44,0.44]){
+    const f=new THREE.Mesh(new THREE.ConeGeometry(0.28,1.7,12),
+      new THREE.MeshBasicMaterial({color:0x3fb6ff,transparent:true,opacity:0.8,depthWrite:false}));
+    f.rotation.x=Math.PI/2;              /* point backwards */
+    f.position.set(dx,0.5,0);
+    g.add(f);
+    const core=new THREE.Mesh(new THREE.ConeGeometry(0.13,1.0,10),
+      new THREE.MeshBasicMaterial({color:0xfff2c0,transparent:true,opacity:0.9,depthWrite:false}));
+    core.rotation.x=Math.PI/2;
+    core.position.set(dx,0.5,0);
+    g.add(core);
+  }
+  g.visible=false;
+  scene.add(g);
+  nitroFlames=g;
+}
+function updateNitroVisual(v){
+  if(!nitroFlames) buildNitroFlames();
+  const on=nitro.on && nitro.charge>0 && v && Math.abs(v.speed)>1;
+  nitroFlames.visible=!!on;
+  if(!on) return;
+  const back=0.5+Math.sin(performance.now()/45)*0.12;
+  nitroFlames.position.set(v.obj.position.x-Math.sin(v.heading)*(v.len*0.5),
+                          0.0,
+                          v.obj.position.z-Math.cos(v.heading)*(v.len*0.5));
+  nitroFlames.rotation.y=v.heading+Math.PI;
+  nitroFlames.scale.set(1,1,back*1.5);
+}
+function nitroTick(dt){
+  if(!state.driving){
+    nitro.on=false;
+    if(nitroFlames) nitroFlames.visible=false;
+    return;
+  }
+  if(!nitro.on && nitro.charge<nitro.max) nitro.charge=Math.min(nitro.max,nitro.charge+dt*0.20);
+  const el=document.getElementById('bNitro');
+  if(el){
+    el.style.display='flex';
+    el.style.opacity=nitro.charge>0.25?'1':'0.45';
+  }
+  updateNitroVisual(state.driving);
+}
 function updateDriving(dt){
   const v=state.driving;
   const throttle=-state.joy.y;
@@ -3135,7 +3191,14 @@ function updateDriving(dt){
   else v.speed*=1-0.85*dt;
   const hpK=v.hp>=50?1:(v.hp<=0?0.42:0.42+0.58*(v.hp/50));
   const fuelK=v.fuel<=0?0.3:1;
-  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK*fuelK);
+  /* نيترو: دفعة قصيرة، بتحرق بنزين، والشحنة بترجع لوحدها */
+  const boosting=nitro.on && nitro.charge>0 && v.speed>1 && v.fuel>1;
+  if(boosting){
+    nitro.charge=Math.max(0,nitro.charge-dt);
+    v.speed+=9.5*dt;
+    v.fuel=Math.max(0,v.fuel-1.1*dt);
+  }
+  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK*fuelK*(boosting?1.45:1));
   v.fuel=Math.max(0,v.fuel-Math.abs(v.speed)*dt*0.05);
   if(v.fuel<=0&&!v.fuelWarned){ v.fuelWarned=true; showZone('العربية خلص بنزين — فوّلها من البنزينة'); }
   else if(v.fuel<20&&v.fuel>0&&!v.fuelWarned){ v.fuelWarned=true; showZone('البنزين على الآخر — البنزينة على الشمال'); }
@@ -4899,6 +4962,7 @@ function updatePhase2(dt){
     updateShopUI();
     updateShowroom();
     updateGarage(dt);
+    try{ nitroTick(dt); }catch(e){}
     if(showCool>0) showCool-=dt;
   }catch(e){ fatal('P2: '+(e&&e.message||e)); }
   hudTick+=dt;
@@ -5315,4 +5379,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
