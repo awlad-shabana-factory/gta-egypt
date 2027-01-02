@@ -703,3 +703,11 @@ live ?v=109 · verified live (spawns in the day pool, eating costs 30 EGP and he
 - `pay:0` and the hint says «عربية كشري — اقرب وكل طبق بـ٣٠ ج.م»; `resolveStreetEvent` handles `food` before the generic money add: money>=30 → −30 EGP and +28 HP, otherwise «معاكش ٣٠ ج.م للطبق» and the cart stays until the event times out
 - gotcha: the bubble is a ternary chain ending in `'أنا تايه…')))));` — adding a branch needs one more closing paren
 - next deploy: bump `?v=110`
+
+## p86 — مشاجرة وحرامي في الشارع (two more day events)
+live ?v=110 · verified live (both spawn from the day pool, resolve pays 80 / 100, regression green)
+- `fight`: two men facing each other with raised fists and two onlookers standing back, hint «مشاجرة في الشارع — اقرب وفكّها», 80 ج.م
+- `thief`: a man with a bag under his arm and the woman he robbed further down the street with her arm up, hint «حرامي! اقرب وامسكه», 100 ج.م
+- the day pool is now `['crash','fire','kid','wedding','breakdown','food','food','fight','thief']`; the night pool is untouched
+- the bubble text moved from a deeply nested ternary to an `EV_BUBBLE` lookup map — adding a kind no longer needs another closing paren (that chain bit me twice)
+- next deploy: bump `?v=111`

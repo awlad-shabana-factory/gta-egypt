@@ -4261,13 +4261,16 @@ function clearStreetEvent(){
 function evBox(w,h,d,color){
   return new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({color:color}));
 }
+const EV_BUBBLE={food:'كشري! كشري! سخّن',sahra:'سهرة! سهرة! تعالوا',crash:'حد يساعدني!',
+  fire:'حريقة! حريقة!',wedding:'زغرطوا يا بنات!',breakdown:'العربية وقفت ومش عارف أعمل إيه',
+  fight:'فكّوها يا جماعة!',thief:'حرامي! امسكوه!',kid:'أنا تايه…'};
 function spawnStreetEvent(kind,x,z){
   clearStreetEvent();
   if(typeof x!=='number'||typeof z!=='number'){ const sp=EV_SPOTS[rndi(0,EV_SPOTS.length-1)]; x=sp[0]; z=sp[1]; }
   const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g); evGroup=g;
   /* p81: بعد المغرب الشارع بيسهر - سهرة شارع بدل حوادث الصبح */
   const night=(typeof nightF==='number' && nightF>0.55);
-  kind=kind||(night?pick(['sahra','wedding','sahra','fire','breakdown']):pick(['crash','fire','kid','wedding','breakdown','food','food']));
+  kind=kind||(night?pick(['sahra','wedding','sahra','fire','breakdown']):pick(['crash','fire','kid','wedding','breakdown','food','food','fight','thief']));
   let hint='', pay=0, say='';
   if(kind==='crash'){
     const body=evBox(4.4,1.0,1.9,0x8e2b2b); body.position.set(0,0.75,0); body.rotation.z=0.22; g.add(body);
@@ -4387,14 +4390,54 @@ function spawnStreetEvent(kind,x,z){
     const hd=new THREE.Mesh(new THREE.SphereGeometry(0.19,12,10), new THREE.MeshLambertMaterial({color:0xb98a63}));
     hd.position.set(2.6,1.62,0.6); g.add(hd);
     hint='عربية عطلانة في نص الشارع'; pay=80; say='تسلم إيدك يا أسطى، ربنا يكرمك';
+  } else if(kind==='fight'){
+    /* p86: مشاجرة — راجلين بيتخانقوا وناس بتتفرج */
+    const manA=evBox(0.46,0.98,0.3,0x8a4a22); manA.position.set(-0.55,0.49,0); g.add(manA);
+    const headA=new THREE.Mesh(new THREE.SphereGeometry(0.18,12,10),
+      new THREE.MeshLambertMaterial({color:0xc79a6b}));
+    headA.position.set(-0.55,1.12,0); g.add(headA);
+    const manB=evBox(0.46,0.98,0.3,0x2f4a6a); manB.position.set(0.55,0.49,0); g.add(manB);
+    const headB=new THREE.Mesh(new THREE.SphereGeometry(0.18,12,10),
+      new THREE.MeshLambertMaterial({color:0xb98a63}));
+    headB.position.set(0.55,1.12,0); g.add(headB);
+    /* raised fists so it reads as a fight from far */
+    const fistMat=new THREE.MeshLambertMaterial({color:0xc79a6b});
+    for(const f of [[-0.32,1.15],[0.32,1.15]]){
+      const fist=new THREE.Mesh(new THREE.SphereGeometry(0.11,10,8),fistMat);
+      fist.position.set(f[0],f[1],0.2); g.add(fist);
+    }
+    /* two onlookers keeping their distance */
+    for(const dz of [-1.5,1.5]){
+      const w=evBox(0.42,0.92,0.28,dz<0?0x6a3a7a:0x2f7a5a);
+      w.position.set(dz*0.9,0.46,dz); g.add(w);
+      const h=new THREE.Mesh(new THREE.SphereGeometry(0.17,12,10),
+        new THREE.MeshLambertMaterial({color:0xc79a6b}));
+      h.position.set(dz*0.9,1.05,dz); g.add(h);
+    }
+    hint='مشاجرة في الشارع — اقرب وفكّها'; pay=80; say='تسلم إيدك يا معلم، كنا هنقتل بعض';
+  } else if(kind==='thief'){
+    /* p86: حرامي شايل الشنطة وبيجري */
+    const thief=evBox(0.44,0.96,0.28,0x1f2733); thief.position.set(0,0.48,0); g.add(thief);
+    const thead=new THREE.Mesh(new THREE.SphereGeometry(0.18,12,10),
+      new THREE.MeshLambertMaterial({color:0xb98a63}));
+    thead.position.set(0,1.1,0); g.add(thead);
+    const bag=evBox(0.34,0.3,0.2,0x8a1c4a); bag.position.set(0.38,0.72,0.1); g.add(bag);
+    /* the woman he robbed, further down the street with her arm up */
+    const lady=evBox(0.42,0.9,0.26,0x7a3a6a); lady.position.set(-2.6,0.45,0.6); g.add(lady);
+    const lhead=new THREE.Mesh(new THREE.SphereGeometry(0.17,12,10),
+      new THREE.MeshLambertMaterial({color:0xc79a6b}));
+    lhead.position.set(-2.6,1.02,0.6); g.add(lhead);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.5,0.1),
+      new THREE.MeshLambertMaterial({color:0xc79a6b}));
+    arm.position.set(-2.35,1.25,0.6); arm.rotation.z=-0.5; g.add(arm);
+    hint='حرامي! اقرب وامسكه'; pay=100; say='ربنا يخليك يا ابني، كانت شنطة العمر';
   } else {
     const kid=evBox(0.36,0.62,0.26,0xe0b13c); kid.position.set(0,0.5,0); g.add(kid);
     const hd=new THREE.Mesh(new THREE.SphereGeometry(0.17,12,10), new THREE.MeshLambertMaterial({color:0xc79a6b})); hd.position.set(0,0.95,0); g.add(hd);
     hint='طفل تايه في الشارع'; pay=70; say='شكراً يا عم! أنا كنت خايف';
   }
   state.event={kind:kind,x:x,z:z,hint:hint,pay:pay,say:say,age:0};
-  bubble(x,2.4,z,kind==='food'?'كشري! كشري! سخّن':(kind==='sahra'?'سهرة! سهرة! تعالوا':(kind==='crash'?'حد يساعدني!':(kind==='fire'?'حريقة! حريقة!':
-    (kind==='wedding'?'زغرطوا يا بنات!':(kind==='breakdown'?'العربية وقفت ومش عارف أعمل إيه':'أنا تايه…'))))));
+  bubble(x,2.4,z,EV_BUBBLE[kind]||'أنا تايه…');
   if(kind==='wedding'&&Sound&&Sound.horn) Sound.horn();
   showZone(hint);
   Sound.paper();
