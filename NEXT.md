@@ -750,3 +750,13 @@ live ?v=114 · verified live (rain starts on its own and by `setRain(true)`, 650
 - `setRain(true/false)` is exported for tests and photos
 - gotcha: `window.__step(1)` in a long loop (400 steps) hangs the CDP websocket; keep test loops to ~40 steps of dt 3 at most
 - next deploy: bump `?v=115`
+
+## p91 — شمسيات المطر وشوارع مبلولة (umbrellas + wet road)
+live ?v=115 · verified live (all 19 peds get an umbrella while it rains and lose it when it stops, asphalt roughness 0.82→0.22 and metalness up while wet and restored when dry, traffic cruise ×0.78 in the rain, regression green)
+- `buildUmbrella(col)` = open cone canopy (0.56 r, DoubleSide) + stick, one cached material per colour, parented to the ped group at y 1.92 with a slight tilt; colours from `UMB_COLORS`
+- `updateUmbrellas(k)` attaches the umbrella lazily the first time the rain level passes 0.3, then just toggles `visible`, so nothing is built on a dry day
+- `applyWetRoad(k)` remembers the asphalt material's base roughness/metalness/colour and lerps toward 0.22 / 0.55 / 18% darker, restoring the base when the rain stops
+- both are called from `updateRain` on both branches (raining and drying) so the change fades instead of snapping
+- traffic slows in the rain: `target*=0.78` right after `let target=v.cruise;` in `updateTraffic`
+- gotcha: `state.camYaw=PI` puts the camera in FRONT of the player looking back at them, so a subject behind the player is never in frame; for a shot of someone across the street use `camYaw=0` with the player facing them (`heading=PI`)
+- next deploy: bump `?v=116`

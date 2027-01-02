@@ -2801,6 +2801,54 @@ function applyRainAtmosphere(k){
   scene.fog.far=lerp(rain.baseFar,Math.min(rain.baseFar,320),k);
   scene.fog.color.lerp(RAIN_GREY,k*0.35);
 }
+/* --- p91: شمسيات المطر وشوارع مبلولة --- */
+const UMB_COLORS=[0xc0392b,0x2a4d8f,0x22242a,0x2f7a4a,0xd9a62b,0x8e44ad];
+const umbCanopyGeo=new THREE.ConeGeometry(0.56,0.34,9,1,true);
+const umbStickGeo=new THREE.CylinderGeometry(0.018,0.018,0.9,6);
+const umbMatCache={};
+function buildUmbrella(col){
+  const g=new THREE.Group();
+  let m=umbMatCache[col];
+  if(!m){ m=new THREE.MeshStandardMaterial({color:col,roughness:0.78,side:THREE.DoubleSide}); umbMatCache[col]=m; }
+  const canopy=new THREE.Mesh(umbCanopyGeo,m);
+  canopy.position.y=0.14; canopy.castShadow=true; g.add(canopy);
+  const stick=new THREE.Mesh(umbStickGeo,new THREE.MeshStandardMaterial({color:0x2b2b2f,roughness:0.85}));
+  stick.position.y=-0.30; g.add(stick);
+  g.position.set(0.14,1.92,0.02);
+  g.rotation.z=-0.15;
+  g.visible=false;
+  return g;
+}
+function updateUmbrellas(k){
+  const show=k>0.3;
+  for(const o of peds){
+    if(!o||!o.p||!o.p.group) continue;
+    if(!o.p.umb){
+      if(!show) continue;
+      o.p.umb=buildUmbrella(UMB_COLORS[(Math.random()*UMB_COLORS.length)|0]);
+      o.p.group.add(o.p.umb);
+    }
+    o.p.umb.visible=show;
+  }
+}
+const wetRoad={applied:false,rough:0.82,metal:0.05,color:null};
+function applyWetRoad(k){
+  if(!asphaltMat) return;
+  if(!wetRoad.color) wetRoad.color=asphaltMat.color.clone();
+  if(k<=0.002){
+    if(wetRoad.applied){
+      asphaltMat.roughness=wetRoad.rough;
+      asphaltMat.metalness=wetRoad.metal;
+      asphaltMat.color.copy(wetRoad.color);
+      wetRoad.applied=false;
+    }
+    return;
+  }
+  if(!wetRoad.applied){ wetRoad.rough=asphaltMat.roughness; wetRoad.metal=asphaltMat.metalness; wetRoad.applied=true; }
+  asphaltMat.roughness=lerp(wetRoad.rough,0.22,k);
+  asphaltMat.metalness=lerp(wetRoad.metal,0.55,k);
+  asphaltMat.color.copy(wetRoad.color).multiplyScalar(1-0.18*k);
+}
 function setRain(on){
   if(!rain.drops) buildRain(PERF.on?650:1100);
   rain.on=!!on;
@@ -2828,6 +2876,7 @@ function updateRain(dt){
   if(!rain.on){
     rain.level=Math.max(0,rain.level-dt*0.7);
     applyRainAtmosphere(rain.level);
+    try{ updateUmbrellas(rain.level); applyWetRoad(rain.level); }catch(e){}
     return;
   }
   rain.level=Math.min(1,rain.level+dt*0.7);
@@ -2857,6 +2906,7 @@ function updateRain(dt){
     ambient.intensity+=1.9*Math.max(0,rain.flash/0.16);
   }
   applyRainAtmosphere(rain.level);
+  try{ updateUmbrellas(rain.level); applyWetRoad(rain.level); }catch(e){}
 }
 
 /* ================= enter / exit ================= */
@@ -3412,6 +3462,7 @@ function updateDriving(dt){
 function updateTraffic(dt){
   for(const v of traffic){
     let target=v.cruise;
+    if(rain.on&&rain.level>0.3) target*=0.78;
     for(const o of traffic){
       if(o===v||o.lane!==v.lane||o.dir!==v.dir) continue;
       const ahead=(o.obj.position.x-v.obj.position.x)*v.dir;
@@ -5623,4 +5674,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,CHATTER,chatterTick,chatterSay,chatterContext,chatterHorn,rain,setRain,updateRain,buildRain,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,CHATTER,chatterTick,chatterSay,chatterContext,chatterHorn,rain,setRain,updateRain,buildRain,updateUmbrellas,applyWetRoad,UMB_COLORS,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
