@@ -678,3 +678,12 @@ live ?v=106 · verified live (heli rises at 4 stars, crimeTimer holds while it i
 - fuel cycle: 40 s on, then it flies off for 26 s («الهليكوبتر مشيت تشحن — اهرب دلوقتي»), so a 4-star chase is escapable and not a deadlock
 - the deactivation message is skipped when stars are already 0, so it never overwrites the arrest text
 - next deploy: bump `?v=107`
+
+## p83 — كمين بوليس عند ٣ نجوم (3-star checkpoint)
+live ?v=107 · verified live (checkpoint spawns at 3 stars in the player's lane, own collider only in that lane, clears at 2 stars, regression green)
+- `spawnCheckpoint()` / `clearCheckpoint()` + `checkpoint` object; called from `updatePolice` next to the 5-star blockade, and cleared inside `clearPolice`
+- built from three concrete barriers with orange caps, a red/white plank on two posts, three cones on the open side, a pulsing blue lamp, and a police car parked behind it facing you
+- it sits in the lane the player is in and leaves the other lane open: «كمين قدامك! خد الحارة التانية»
+- placement tries three clearance radii (3.0 / 1.6 / 0.9) across five distances ahead, then falls back to 62 m ahead; it is skipped entirely when |player.z| > 10 so a barricade never lands inside a building
+- gotcha: `checkpoint` is a `let`, so putting it straight into `window.__game` captures `undefined` — it needs `getCheckpoint:function(){return checkpoint;}`
+- next deploy: bump `?v=108`

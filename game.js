@@ -3621,6 +3621,7 @@ function clearPolice(){
   }
   police.length=0;
   clearBlockade();
+  clearCheckpoint();
 }
 
 /* --- 5-star blockade: a bus parked across the street --- */
@@ -3651,6 +3652,91 @@ function spawnBlockade(){
     const col={x0:ax-3.4,x1:ax+3.4,z0:-10.5,z1:10.5};
     colliders.push(col);
     blockade={vs:[a,b],col:col};
+    return;
+  }
+}
+/* --- p83: 3-star checkpoint (كمين) in one lane, with the other lane left open --- */
+let checkpoint=null;
+function clearCheckpoint(){
+  if(!checkpoint) return;
+  if(checkpoint.obj) scene.remove(checkpoint.obj);
+  for(const v of (checkpoint.vs||[])){
+    world.remove(v.obj);
+    dropVehicleCollider(v);
+    const i=vehicles.indexOf(v); if(i>=0) vehicles.splice(i,1);
+  }
+  const j=colliders.indexOf(checkpoint.col); if(j>=0) colliders.splice(j,1);
+  checkpoint=null;
+}
+function spawnCheckpoint(){
+  if(checkpoint) return;
+  /* checkpoints only sit on the main street, where you actually drive */
+  if(Math.abs(player.pos.z)>10) return;
+  const hd=state.driving?state.driving.heading:player.heading;
+  let fx=Math.sin(hd);
+  if(Math.abs(fx)<0.35){
+    const v=state.driving;
+    fx=(v&&Math.abs(v.speed)>2)?Math.sign(Math.sin(v.heading)||1):1;
+  }
+  const dir=fx>=0?1:-1;
+  const lane=player.pos.z>0?6.2:-6.2;            /* block the lane the player is in */
+  let px=0, ok=false;
+  for(const r of [3.0,1.6,0.9]){
+    for(const ahead of [74,62,86,52,44]){
+      const tx=clamp(player.pos.x+dir*ahead,-185,185);
+      if(!hits(tx,lane,r)){ px=tx; ok=true; break; }
+    }
+    if(ok) break;
+  }
+  if(!ok) px=clamp(player.pos.x+dir*62,-185,185);
+  {
+    const pz=lane;
+    const g=new THREE.Group();
+    const barMat=new THREE.MeshStandardMaterial({color:0xd9d3c6,roughness:0.92});
+    const capMat=new THREE.MeshStandardMaterial({color:0xe2622a,roughness:0.8});
+    /* three concrete barriers across the lane */
+    for(let i=0;i<3;i++){
+      const b=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.92,1.5),barMat);
+      b.position.set(0,0.46,-1.6+i*1.6); g.add(b);
+      const cap=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.12,1.5),capMat);
+      cap.position.set(0,0.96,-1.6+i*1.6); g.add(cap);
+    }
+    /* red/white plank on two posts */
+    const postMat=new THREE.MeshStandardMaterial({color:0x2b3038,roughness:0.8});
+    for(const dz of [-2.1,2.1]){
+      const p1=new THREE.Mesh(new THREE.BoxGeometry(0.1,1.5,0.1),postMat);
+      p1.position.set(0,0.75,dz); g.add(p1);
+    }
+    for(let i=0;i<6;i++){
+      const pl=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.3,0.72),
+        new THREE.MeshStandardMaterial({color:i%2?0xe23b2b:0xf2f2f0,roughness:0.75}));
+      pl.position.set(0,1.32,-2.2+i*0.74); g.add(pl);
+    }
+    /* cones on the open side */
+    const coneMat=new THREE.MeshStandardMaterial({color:0xe2622a,roughness:0.85});
+    for(let i=0;i<3;i++){
+      const c=new THREE.Mesh(new THREE.ConeGeometry(0.19,0.62,10),coneMat);
+      c.position.set(0.85+i*0.5,0.31,-2.4+i*2.4); g.add(c);
+    }
+    /* flashing blue lamp on the barricade */
+    const pulse=new THREE.Mesh(new THREE.SphereGeometry(0.16,10,8),
+      new THREE.MeshBasicMaterial({color:0x2b6bff}));
+    pulse.position.set(0,1.6,-2.1); g.add(pulse);
+    g.position.set(px,0,pz);
+    scene.add(g);
+    /* a police car parked just behind the barricade, nose towards you */
+    const vs=[];
+    const pc=policeCar();
+    if(pc){
+      const v=addVehicle(pc.model,px+dir*3.0,pz,Math.PI/2,{parked:true,maxSpeed:0});
+      v.police=true; v.bar=pc.bar; v.barLight=pc.light; v.phase=rnd(0,6);
+      vs.push(v);
+    }
+    const col={x0:px-0.9,x1:px+0.9,z0:pz-2.9,z1:pz+2.9};
+    colliders.push(col);
+    checkpoint={obj:g,vs:vs,col:col,pulse:pulse,x:px,z:pz};
+    bubble(px,2.9,pz,'كمين — وقف!');
+    showZone('كمين قدامك! خد الحارة التانية');
     return;
   }
 }
@@ -3812,6 +3898,8 @@ function updatePolice(dt){
   updateHeli(dt);
   if(state.stars<=0){ if(police.length) clearPolice(); Sound.siren(0); return; }
   if(state.stars>=5) spawnBlockade(); else clearBlockade();
+  if(state.stars>=3) spawnCheckpoint(); else clearCheckpoint();
+  if(checkpoint&&checkpoint.pulse) checkpoint.pulse.scale.setScalar(0.8+Math.sin(performance.now()/180)*0.35);
   spawnPolice();
   updateSpikes(dt);
   updateIntercept(dt);
@@ -5067,4 +5155,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
