@@ -739,3 +739,14 @@ live ?v=113 · verified live (contexts resolve correctly for default/shop/night/
 - three new talk trees: أم خميس (خضار), عسكري مرور, وليد من الجراج (nested replies point at the paint shop and the new tune upgrades)
 - gotcha: bubble sprites land at the vertical centre of the screen in the default camera, right behind the zone banner — when photographing chatter, aim the camera so the ped sits in the left third
 - next deploy: bump `?v=114`
+
+## p90 — مطر بالليل (rain weather)
+live ?v=114 · verified live (rain starts on its own and by `setRain(true)`, 650/1100 streak lines fall and recycle around the player, fog pulls in and greys out, level ramps 0.7/s and drains back, thunder rumble fires, regression green)
+- `rain` object + `buildRain(n)` (LineSegments, 2 vertices per drop, 0.9 m streaks) built lazily on first use, 650 drops when `PERF.on` and 1100 otherwise
+- drops live in a 64×26×64 box that follows the player, so the rain never runs out and costs one buffer upload per frame
+- `updateRain(dt)` runs right after `setTimeOfDay` in the main loop: it also handles the weather cycle (55% chance to start at night, 28% by day, 50-110 s of rain then 110-240 s dry) and shows «الدنيا بتمطر — خد بالك في السواقة»
+- `applyRainAtmosphere(k)` remembers the base fog near/far, pulls them to 30/320 and lerps the fog colour toward grey; it restores the base when the rain stops (setTimeOfDay rewrites the fog colour every frame, so the rain tint has to be applied after it)
+- lightning: a random 0.16 s `ambient.intensity` bump every 7-18 s plus a new `Sound.thunder()` (filtered noise burst, no samples)
+- `setRain(true/false)` is exported for tests and photos
+- gotcha: `window.__step(1)` in a long loop (400 steps) hangs the CDP websocket; keep test loops to ~40 steps of dt 3 at most
+- next deploy: bump `?v=115`

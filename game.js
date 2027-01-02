@@ -2581,6 +2581,18 @@ const Sound={
     this.engOsc.frequency.setTargetAtTime(48+s*3.4,this.ctx.currentTime,0.1);
     this.engFilter.frequency.setTargetAtTime(300+s*40,this.ctx.currentTime,0.1);
   },
+  /* p90: thunder rumble for the rain, filtered noise, no samples */
+  thunder(){
+    if(!this.ctx) return;
+    const c=this.ctx, dur=1.7, n=Math.floor(c.sampleRate*dur);
+    const buf=c.createBuffer(1,n,c.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<n;i++){ const t=i/n; d[i]=(Math.random()*2-1)*Math.pow(1-t,2.1); }
+    const src=c.createBufferSource(); src.buffer=buf;
+    const f=c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=430; f.Q.value=0.7;
+    const g=c.createGain(); g.gain.value=0.30;
+    src.connect(f); f.connect(g); g.connect(this.master);
+    try{ src.start(); }catch(e){}
+  },
   /* police siren: two-tone wail built from oscillators, no samples */
   sirenStart(){
     if(!this.ctx || this.sirenOsc) return;
@@ -2751,6 +2763,100 @@ function chatterTick(dt){
   chatterCool=9+Math.random()*7;
   if(!state.playing) return;
   chatterSay(chatterContext(),34);
+}
+
+/* ================= p90: مطر ================= */
+const rain={on:false,t:rnd(45,110),drops:null,count:0,flash:0,thunderCool:8,level:0,applied:false,baseNear:0,baseFar:0,seed:null,pos:null};
+function buildRain(n){
+  if(rain.drops){
+    scene.remove(rain.drops);
+    try{ rain.drops.geometry.dispose(); rain.drops.material.dispose(); }catch(e){}
+    rain.drops=null;
+  }
+  rain.count=n;
+  rain.pos=new Float32Array(n*6);
+  rain.seed=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    rain.seed[i*3]=rnd(-32,32);
+    rain.seed[i*3+1]=rnd(0,26);
+    rain.seed[i*3+2]=rnd(-32,32);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(rain.pos,3));
+  const mat=new THREE.LineBasicMaterial({color:0xbcd6ff,transparent:true,opacity:0.42,depthWrite:false});
+  const ls=new THREE.LineSegments(geo,mat);
+  ls.frustumCulled=false;
+  ls.visible=false;
+  scene.add(ls);
+  rain.drops=ls;
+}
+const RAIN_GREY=new THREE.Color(0x8fa0b4);
+function applyRainAtmosphere(k){
+  if(k<=0.002){
+    if(rain.applied){ scene.fog.near=rain.baseNear; scene.fog.far=rain.baseFar; rain.applied=false; }
+    return;
+  }
+  if(!rain.applied){ rain.baseNear=scene.fog.near; rain.baseFar=scene.fog.far; rain.applied=true; }
+  scene.fog.near=lerp(rain.baseNear,30,k);
+  scene.fog.far=lerp(rain.baseFar,Math.min(rain.baseFar,320),k);
+  scene.fog.color.lerp(RAIN_GREY,k*0.35);
+}
+function setRain(on){
+  if(!rain.drops) buildRain(PERF.on?650:1100);
+  rain.on=!!on;
+  rain.drops.visible=rain.on;
+  rain.t=rain.on?rnd(60,120):rnd(90,220);
+  if(!rain.on){ rain.level=0; applyRainAtmosphere(0); }
+  return rain.on;
+}
+function updateRain(dt){
+  dt=dt||0.016;
+  if(!rain.drops) buildRain(PERF.on?650:1100);
+  rain.t-=dt;
+  if(rain.t<=0){
+    if(rain.on){
+      rain.on=false; rain.drops.visible=false; rain.t=rnd(110,240);
+      showZone('المطر وقف');
+    } else {
+      const night=state.time>=19||state.time<6;
+      if(Math.random()<(night?0.55:0.28)){
+        rain.on=true; rain.drops.visible=true; rain.t=rnd(50,110);
+        showZone('الدنيا بتمطر — خد بالك في السواقة');
+      } else rain.t=rnd(60,140);
+    }
+  }
+  if(!rain.on){
+    rain.level=Math.max(0,rain.level-dt*0.7);
+    applyRainAtmosphere(rain.level);
+    return;
+  }
+  rain.level=Math.min(1,rain.level+dt*0.7);
+  const p=rain.pos, sd=rain.seed, n=rain.count;
+  const px=player.pos.x, pz=player.pos.z;
+  const fall=34*dt, drift=1.6*dt;
+  for(let i=0;i<n;i++){
+    const j=i*3;
+    sd[j+1]-=fall;
+    sd[j]+=drift;
+    if(sd[j+1]<0){ sd[j+1]+=26; sd[j]=rnd(-32,32); sd[j+2]=rnd(-32,32); }
+    if(sd[j]>32) sd[j]-=64;
+    const x=px+sd[j], y=sd[j+1], z=pz+sd[j+2];
+    const k=i*6;
+    p[k]=x; p[k+1]=y; p[k+2]=z;
+    p[k+3]=x-0.12; p[k+4]=y+0.9; p[k+5]=z;
+  }
+  rain.drops.geometry.attributes.position.needsUpdate=true;
+  rain.thunderCool-=dt;
+  if(rain.thunderCool<=0 && Math.random()<dt*0.16){
+    rain.thunderCool=rnd(7,18);
+    rain.flash=0.16;
+    try{ Sound.thunder(); }catch(e){}
+  }
+  if(rain.flash>0){
+    rain.flash-=dt;
+    ambient.intensity+=1.9*Math.max(0,rain.flash/0.16);
+  }
+  applyRainAtmosphere(rain.level);
 }
 
 /* ================= enter / exit ================= */
@@ -5103,6 +5209,7 @@ function tick(dt){
   }
   state.time=(state.time+dt*(24/620))%24;
   setTimeOfDay(state.time);
+  try{ updateRain(dt); }catch(e){}
   updateHUD();
 
   if(state.playing){
@@ -5516,4 +5623,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,CHATTER,chatterTick,chatterSay,chatterContext,chatterHorn,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,CHATTER,chatterTick,chatterSay,chatterContext,chatterHorn,rain,setRain,updateRain,buildRain,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
