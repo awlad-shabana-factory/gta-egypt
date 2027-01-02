@@ -719,3 +719,13 @@ live ?v=111 · verified live (speed reaches 26×1.45=37.7 while holding accelera
 - `#bNitro` button in index.html, shown by `nitroTick` only while driving, dimmed when the charge is low; hold to boost
 - nitro alone will not hold speed: with no throttle the 0.85/s drag eats the boost, so it is meant to be used while accelerating
 - next deploy: bump `?v=112`
+
+## p88 — تزويد العربية في الجراج (garage performance upgrades)
+live ?v=112 · verified live (three buttons appear in the garage, buying deducts the price, top speed 26→31.2 at engine 2, turn rate +36% at tyre 2, nitro charge 3→5.4 at nitro 2, refuses when broke / when maxed, saved and restored, regression green)
+- `upg={engine,tyre,nitro}` declared next to `nitro` (it is needed by `nitro.max` at module load), saved as `upg` in `gta_save_v1`
+- engine: top-speed clamp ×(1+0.10·lv) · tyre: turn rate ×(1+0.18·lv) · nitro: `nitro.max`=3+1.2·lv, charge topped up on purchase
+- two levels each, `TUNE` table: موتور 1200/1800 · كاوتش 900/1400 · شحنة نيترو 700/1100; `tuneLabel` shows the next price and «ماكس» at the top level
+- buttons live in their own `#tunepad` row (bottom-left, just above the joystick) rather than inside `#pad`, because a seventh round button pushed the pad grid up over the money HUD
+- `updateTuneUI(show)` is called from `updateGarage`, so the row only shows on foot inside the garage with a car parked
+- gotcha: `loadProgress` runs at line ~5257, before `TUNE`/`PAINTS` are declared, so it may only touch `upg` and `nitro.max` — never the `TUNE` table
+- next deploy: bump `?v=113`

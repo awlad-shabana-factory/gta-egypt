@@ -2539,6 +2539,13 @@ $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(
 if($('bBuy')) $('bBuy').addEventListener('pointerdown',function(e){ e.preventDefault(); buyShowroomCar(); });
 if($('bGarage')) $('bGarage').addEventListener('pointerdown',function(e){ e.preventDefault(); fetchGarageCar(); });
 if($('bPaint')) $('bPaint').addEventListener('pointerdown',function(e){ e.preventDefault(); paintGarageCar(); });
+['bTuneE','bTuneT','bTuneN'].forEach(function(id){
+  const b=document.getElementById(id);
+  if(b) b.addEventListener('pointerdown',function(e){
+    e.preventDefault();
+    buyTune(id==='bTuneE'?'engine':(id==='bTuneT'?'tyre':'nitro'));
+  });
+});
 $('bCam').addEventListener('pointerdown',function(e){ e.preventDefault(); state.camDist = state.camDist>8?3.6:(state.camDist>6?9.2:7.2); });
 $('bHelp').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 
@@ -3132,7 +3139,10 @@ function updateCarSmoke(v,dt){
   carSmoke.visible=k>0.01;
 }
 /* --- p87: نيترو — دفعة سرعة قصيرة بتحرق بنزين --- */
+/* p88: تزويد العربية في الجراج — موتور/كاوتش/شحنة نيترو */
+const upg={engine:0,tyre:0,nitro:0};
 const nitro={on:false,charge:3.0,max:3.0};
+nitro.max=3.0+1.2*upg.nitro;
 let nitroFlames=null;
 function buildNitroFlames(){
   const g=new THREE.Group();
@@ -3198,12 +3208,12 @@ function updateDriving(dt){
     v.speed+=9.5*dt;
     v.fuel=Math.max(0,v.fuel-1.1*dt);
   }
-  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK*fuelK*(boosting?1.45:1));
+  v.speed=clamp(v.speed,-7,v.maxSpeed*hpK*fuelK*(boosting?1.45:1)*(1+0.10*upg.engine));
   v.fuel=Math.max(0,v.fuel-Math.abs(v.speed)*dt*0.05);
   if(v.fuel<=0&&!v.fuelWarned){ v.fuelWarned=true; showZone('العربية خلص بنزين — فوّلها من البنزينة'); }
   else if(v.fuel<20&&v.fuel>0&&!v.fuelWarned){ v.fuelWarned=true; showZone('البنزين على الآخر — البنزينة على الشمال'); }
   if(elFuelWrap){ elFuelWrap.classList.add('on'); elFuelBar.style.width=Math.max(0,Math.min(100,v.fuel))+'%'; }
-  const turn=1.35*clamp(Math.abs(v.speed)/7,0,1);
+  const turn=1.35*(1+0.18*upg.tyre)*clamp(Math.abs(v.speed)/7,0,1);
   v.heading-=steer*turn*dt*Math.sign(v.speed||1);
   const nx=v.obj.position.x+Math.sin(v.heading)*v.speed*dt;
   const nz=v.obj.position.z+Math.cos(v.heading)*v.speed*dt;
@@ -5213,7 +5223,8 @@ function saveProgress(){
     for(const s2 of SHOWROOM){ if(s2.sold) owned.push(s2.name); }
     const data={money:Math.round(state.money), clothes:state.clothes|0, owned:owned,
       clothesName:(CLOTHES[state.clothes]||{}).name||'',
-      paintHex:(typeof state.paintHex==='number')?state.paintHex:null};
+      paintHex:(typeof state.paintHex==='number')?state.paintHex:null,
+      upg:{engine:upg.engine|0,tyre:upg.tyre|0,nitro:upg.nitro|0}};
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     return data;
   }catch(e){ return null; }
@@ -5237,6 +5248,12 @@ function loadProgress(){
     const gx=(GARAGE.x0+GARAGE.x1)/2, gz=(GARAGE.z0+GARAGE.z1)/2;
     s2.v.obj.position.set(gx,0,gz); s2.v.heading=Math.PI; s2.v.obj.rotation.y=Math.PI;
     state.garageCar=s2.v;
+  }
+  if(data.upg){
+    upg.engine=Math.max(0,Math.min(2,data.upg.engine|0));
+    upg.tyre=Math.max(0,Math.min(2,data.upg.tyre|0));
+    upg.nitro=Math.max(0,Math.min(2,data.upg.nitro|0));
+    nitro.max=3.0+1.2*upg.nitro;
   }
   /* the paint job comes back too; paintVehicle is hoisted, so it is safe this early */
   if(typeof data.paintHex==='number' && state.garageCar){
@@ -5314,6 +5331,57 @@ function updateGarage(dt){
   if(elGarage) elGarage.style.display=show?'flex':'none';
   if(!elPaint) elPaint=document.getElementById('bPaint');
   if(elPaint) elPaint.style.display=show?'flex':'none';
+  updateTuneUI(show);
+}
+
+/* --- p88: تزويد العربية في الجراج --- */
+const TUNE={
+  engine:{name:'موتور',p:[1200,1800]},
+  tyre:{name:'كاوتش',p:[900,1400]},
+  nitro:{name:'شحنة نيترو',p:[700,1100]}
+};
+const TUNE_MAX=2;
+function tunePrice(kind){
+  const t=TUNE[kind]; if(!t) return 0;
+  const lv=upg[kind]|0;
+  if(lv>=TUNE_MAX) return 0;
+  return t.p[lv];
+}
+function tuneLabel(kind){
+  const t=TUNE[kind]; if(!t) return '';
+  const lv=upg[kind]|0;
+  if(lv>=TUNE_MAX) return t.name+' ماكس';
+  return t.name+' '+money(tunePrice(kind));
+}
+let elTunePad=null,elTuneE=null,elTuneT=null,elTuneN=null;
+function updateTuneUI(show){
+  if(!elTunePad) elTunePad=document.getElementById('tunepad');
+  if(!elTuneE) elTuneE=document.getElementById('bTuneE');
+  if(!elTuneT) elTuneT=document.getElementById('bTuneT');
+  if(!elTuneN) elTuneN=document.getElementById('bTuneN');
+  if(elTunePad) elTunePad.style.display=show?'flex':'none';
+  if(!show) return;
+  const pairs=[[elTuneE,'engine'],[elTuneT,'tyre'],[elTuneN,'nitro']];
+  for(const pr of pairs){
+    const el=pr[0]; if(!el) continue;
+    el.textContent=tuneLabel(pr[1]);
+    el.style.opacity=(upg[pr[1]]|0)>=TUNE_MAX?'0.55':'1';
+  }
+}
+function buyTune(kind){
+  const t=TUNE[kind]; if(!t) return false;
+  const lv=upg[kind]|0;
+  if(lv>=TUNE_MAX){ showZone(t.name+' على الآخر يا باشا'); return false; }
+  const price=tunePrice(kind);
+  if(state.money<price){ showZone('محتاج '+money(price)+' ج.م لـ'+t.name); return false; }
+  state.money-=price;
+  upg[kind]=lv+1;
+  if(kind==='nitro'){ nitro.max=3.0+1.2*upg.nitro; nitro.charge=nitro.max; }
+  saveProgress(); updateHUD(); Sound.paper();
+  const msg={engine:'الموتور بقى أقوى — سرعة أكتر',tyre:'الكاوتش جديد — العربية بقت تلعب أحسن',nitro:'شحنة النيترو كبرت'}[kind];
+  showZone(t.name+' Lv'+upg[kind]+' — '+msg);
+  bubble(player.pos.x,2.6,player.pos.z,'تسلم إيدك يا أسطى، ظبطها صح');
+  return true;
 }
 /* --- p84: paint shop at the garage --- */
 const PAINTS=[
@@ -5379,4 +5447,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
