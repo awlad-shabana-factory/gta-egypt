@@ -2529,6 +2529,7 @@ if($('prompt')) $('prompt').addEventListener('pointerdown',function(e){ e.preven
 $('bHorn').addEventListener('pointerdown',function(e){ e.preventDefault(); horn(); });
 if($('bBuy')) $('bBuy').addEventListener('pointerdown',function(e){ e.preventDefault(); buyShowroomCar(); });
 if($('bGarage')) $('bGarage').addEventListener('pointerdown',function(e){ e.preventDefault(); fetchGarageCar(); });
+if($('bPaint')) $('bPaint').addEventListener('pointerdown',function(e){ e.preventDefault(); paintGarageCar(); });
 $('bCam').addEventListener('pointerdown',function(e){ e.preventDefault(); state.camDist = state.camDist>8?3.6:(state.camDist>6?9.2:7.2); });
 $('bHelp').addEventListener('pointerdown',function(e){ e.preventDefault(); interact(); });
 
@@ -5048,7 +5049,8 @@ function saveProgress(){
     const owned=[];
     for(const s2 of SHOWROOM){ if(s2.sold) owned.push(s2.name); }
     const data={money:Math.round(state.money), clothes:state.clothes|0, owned:owned,
-      clothesName:(CLOTHES[state.clothes]||{}).name||''};
+      clothesName:(CLOTHES[state.clothes]||{}).name||'',
+      paintHex:(typeof state.paintHex==='number')?state.paintHex:null};
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     return data;
   }catch(e){ return null; }
@@ -5072,6 +5074,10 @@ function loadProgress(){
     const gx=(GARAGE.x0+GARAGE.x1)/2, gz=(GARAGE.z0+GARAGE.z1)/2;
     s2.v.obj.position.set(gx,0,gz); s2.v.heading=Math.PI; s2.v.obj.rotation.y=Math.PI;
     state.garageCar=s2.v;
+  }
+  /* the paint job comes back too; paintVehicle is hoisted, so it is safe this early */
+  if(typeof data.paintHex==='number' && state.garageCar){
+    try{ paintVehicle(state.garageCar,data.paintHex); state.paintHex=data.paintHex; }catch(e){}
   }
   saveLoaded=true;
   updateHUD();
@@ -5127,6 +5133,7 @@ function buildGarage(){
     new THREE.MeshStandardMaterial({color:0x3b4a5a,roughness:0.9}));
   bench.position.set(GARAGE.x1-1.3,0.62,GARAGE.z1-0.7); scene.add(bench);
 }
+let elPaint=null;
 function updateGarage(dt){
   if(!elGarage) elGarage=document.getElementById('bGarage');
   dt=dt||0.016;
@@ -5142,6 +5149,60 @@ function updateGarage(dt){
   }
   const show=(!state.driving && inGarage(player.pos.x,player.pos.z) && !!state.garageCar);
   if(elGarage) elGarage.style.display=show?'flex':'none';
+  if(!elPaint) elPaint=document.getElementById('bPaint');
+  if(elPaint) elPaint.style.display=show?'flex':'none';
+}
+/* --- p84: paint shop at the garage --- */
+const PAINTS=[
+  {n:'أبيض',c:0xf2f2f2},{n:'أسود',c:0x1b1d23},{n:'أحمر',c:0xb02a2a},
+  {n:'أزرق',c:0x24406e},{n:'أصفر تاكسي',c:0xf2c14e},{n:'أخضر',c:0x2f7a5a},
+  {n:'فضي',c:0xb9c0c8}
+];
+const PAINT_COST=300;
+let paintIdx=0;
+function paintVehicle(v,hex){
+  if(!v||!v.obj) return 0;
+  let best=0;
+  v.obj.traverse(function(o){
+    if(!o.isMesh||!o.geometry) return;
+    if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const bb=o.geometry.boundingBox;
+    const vol=(bb.max.x-bb.min.x)*(bb.max.y-bb.min.y)*(bb.max.z-bb.min.z);
+    if(vol>best) best=vol;
+  });
+  let n=0;
+  v.obj.traverse(function(o){
+    if(!o.isMesh||!o.geometry||!o.material) return;
+    if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const bb=o.geometry.boundingBox;
+    const vol=(bb.max.x-bb.min.x)*(bb.max.y-bb.min.y)*(bb.max.z-bb.min.z);
+    if(vol<best*0.55) return;                 /* only the big body panels, never wheels or lights */
+    const list=Array.isArray(o.material)?o.material:[o.material];
+    list.forEach(function(m){
+      if(!m||!m.color) return;
+      if(m.map) return;                        /* keep anything textured */
+      if(m.transparent||m.opacity<1) return;   /* keep the glass */
+      m.color.setHex(hex); m.needsUpdate=true; n++;
+    });
+  });
+  v.paint=hex;
+  return n;
+}
+function paintGarageCar(){
+  const v=state.garageCar||(state.driving&&state.driving.mine?state.driving:null);
+  if(!v){ showZone('مفيش عربية في الجراج — اشتري واحدة من المعرض الأول'); return false; }
+  if(state.money<PAINT_COST){ showZone('الدهان بـ٣٠٠ ج.م — معاك '+money(state.money)+' بس'); return false; }
+  const p=PAINTS[paintIdx%PAINTS.length];
+  paintIdx++;
+  const n=paintVehicle(v,p.c);
+  if(!n){ showZone('مش عارف أدهن العربية دي'); return false; }
+  state.money-=PAINT_COST;
+  state.paintHex=p.c;
+  updateHUD(); saveProgress();
+  Sound.paper();
+  showZone('العربية اتدهنت '+p.n+' — '+PAINT_COST+' ج.م');
+  bubble(v.obj.position.x,2.4,v.obj.position.z,'لون جديد يا باشا!');
+  return true;
 }
 function fetchGarageCar(){
   const g=state.garageCar;
@@ -5155,4 +5216,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};

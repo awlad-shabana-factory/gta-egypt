@@ -687,3 +687,11 @@ live ?v=107 · verified live (checkpoint spawns at 3 stars in the player's lane,
 - placement tries three clearance radii (3.0 / 1.6 / 0.9) across five distances ahead, then falls back to 62 m ahead; it is skipped entirely when |player.z| > 10 so a barricade never lands inside a building
 - gotcha: `checkpoint` is a `let`, so putting it straight into `window.__game` captures `undefined` — it needs `getCheckpoint:function(){return checkpoint;}`
 - next deploy: bump `?v=108`
+
+## p84 — دهان العربية في الجراج (paint shop)
+live ?v=108 · verified live (buy → paint 300 EGP → body turns red, refuses when broke, button shows only in the garage, regression green)
+- `paintVehicle(v,hex)` finds the biggest mesh by bounding-box volume and recolours every mesh at least 55% of that volume, so wheels, lights and glass stay as they are; textured and transparent materials are skipped
+- `PAINTS` = أبيض / أسود / أحمر / أزرق / أصفر تاكسي / أخضر / فضي, `PAINT_COST` 300 ج.م, each press moves to the next colour
+- new `#bPaint` button («دهان ٣٠٠») in index.html, shown by `updateGarage` only while standing in the garage with a car in it
+- the colour is saved as `paintHex` in `gta_save_v1` and re-applied in `loadProgress` (paintVehicle is a hoisted function declaration, so calling it that early is safe; do not reach for `PAINTS` there, it is a const defined much later)
+- next deploy: bump `?v=109`
