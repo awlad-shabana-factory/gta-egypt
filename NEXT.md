@@ -695,3 +695,11 @@ live ?v=108 · verified live (buy → paint 300 EGP → body turns red, refuses 
 - new `#bPaint` button («دهان ٣٠٠») in index.html, shown by `updateGarage` only while standing in the garage with a car in it
 - the colour is saved as `paintHex` in `gta_save_v1` and re-applied in `loadProgress` (paintVehicle is a hoisted function declaration, so calling it that early is safe; do not reach for `PAINTS` there, it is a const defined much later)
 - next deploy: bump `?v=109`
+
+## p85 — عربية كشري في الشارع (street food cart)
+live ?v=109 · verified live (spawns in the day pool, eating costs 30 EGP and heals 28, refuses when broke, regression green)
+- new day street-event kind `food`: wooden cart on two wheels, a big pot with a lid and three steam puffs, a plate stack, a rice tray, a red/white striped awning on two posts, and a vendor standing behind it
+- added twice to the day pool (`['crash','fire','kid','wedding','breakdown','food','food']`) so it shows up often; the night pool is unchanged
+- `pay:0` and the hint says «عربية كشري — اقرب وكل طبق بـ٣٠ ج.م»; `resolveStreetEvent` handles `food` before the generic money add: money>=30 → −30 EGP and +28 HP, otherwise «معاكش ٣٠ ج.م للطبق» and the cart stays until the event times out
+- gotcha: the bubble is a ternary chain ending in `'أنا تايه…')))));` — adding a branch needs one more closing paren
+- next deploy: bump `?v=110`
