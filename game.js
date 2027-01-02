@@ -2696,7 +2696,62 @@ const Sound={
     g.gain.linearRampToValueAtTime(0,t+0.5);
   }
 };
-function horn(){ Sound.init(); Sound.horn(); }
+function horn(){ Sound.init(); Sound.horn(); try{ chatterHorn(); }catch(e){} }
+
+/* ================= p89: كلام الشارع ================= */
+const CHATTER={
+  stars:['الشرطة! اجرى يا عم','اقفل ع البوليس يا أسطى','دول بيدوّروا عليك يا بيه!'],
+  fast:['على مهلك يا مجنون!','رايح فين بالسرعة دي؟','الشوارع مش حلبة يا بيه'],
+  nitro:['إيه النار دي ورا العربية؟','يا واد على السرعة!','العربية بتطير ولا إيه؟'],
+  night:['الدنيا ليلت، خد بالك في السواقة','الشارع هدي خلاص','يلا نروح البيت بقى'],
+  tuktuk:['التوك توك بيدخل كل حتة','فاضل توك توك يا أسطى؟'],
+  shop:['حلويات أولاد شبانة دي حكاية','هات كيلو بسبوسة يا معلم'],
+  honk:['خد بالك يا أسطى!','إيه الكلاكس ده كله!','ماشي ماشي، عدّيت'],
+  default:['الدنيا زحمة النهاردة','الجو حر النهاردة','ربنا يستر على الشارع','أولاد شبانة فتحوا من بدري']
+};
+let chatterCool=7;
+function chatterLine(ctx){
+  const a=CHATTER[ctx]||CHATTER.default;
+  return a[Math.floor(Math.random()*a.length)];
+}
+function chatterNear(maxD){
+  let best=null,bd=maxD*maxD;
+  for(const o of peds){
+    if(!o||!o.p||!o.p.group) continue;
+    const dx=o.p.group.position.x-player.pos.x, dz=o.p.group.position.z-player.pos.z;
+    const d2=dx*dx+dz*dz;
+    if(d2<bd&&d2>9){ bd=d2; best=o; }
+  }
+  return best;
+}
+function chatterSay(ctx,maxD){
+  const o=chatterNear(maxD||32);
+  if(!o) return false;
+  const q=o.p.group.position;
+  bubble(q.x,2.5,q.z,chatterLine(ctx));
+  return true;
+}
+function chatterContext(){
+  const v=state.driving;
+  if(state.stars>0) return 'stars';
+  if(nitro.on) return 'nitro';
+  if(v&&v.type==='tuktuk') return 'tuktuk';
+  if(v&&Math.abs(v.speed)>18) return 'fast';
+  if(state.time>=20||state.time<6) return 'night';
+  if(player.pos.x>SHOP.x0-12&&player.pos.x<SHOP.x1+8&&player.pos.z>SHOP.z0-8&&player.pos.z<SHOP.z1+10) return 'shop';
+  return 'default';
+}
+function chatterHorn(){
+  if(Math.random()<0.55) chatterSay('honk',22);
+}
+function chatterTick(dt){
+  dt=dt||0.016;
+  chatterCool-=dt;
+  if(chatterCool>0) return;
+  chatterCool=9+Math.random()*7;
+  if(!state.playing) return;
+  chatterSay(chatterContext(),34);
+}
 
 /* ================= enter / exit ================= */
 function nearestVehicle(){
@@ -4613,7 +4668,20 @@ const TALK_TREES=[
     {t:'هعدي عليك', say:'تنوّر يا باشا، البسبوسة سخنة'}]},
   {who:'عم رجب — قهوجي', line:'شاي وقهوة على حسابي، المرة الجاية ادفع', reps:[
     {t:'تسلم يا عم رجب', say:'العفو يا باشا، ربنا يوفقك', act:'heal'},
-    {t:'أنا مستعجل', say:'ماشي يا باشا، خد بالك من نفسك'}]}
+    {t:'أنا مستعجل', say:'ماشي يا باشا، خد بالك من نفسك'}]},
+  {who:'أم خميس — بتبيع خضار', line:'الطماطم النهاردة نار يا ابني، والله', reps:[
+    {t:'بكام الكيلو؟', say:'عشرة جنيه، وأهو كله طالع من السوق بدري', reps:[
+      {t:'هات كيلو', say:'اتفضل يا حبيبي، وربنا يخليك'},
+      {t:'غالي شوية', say:'روح شوف غيري يا ابني، ده أرخص سعر في الشارع'}]},
+    {t:'سلام يا أم خميس', say:'سلام يا ابني، خد بالك من نفسك في الشارع'}]},
+  {who:'عسكري مرور', line:'الشارع ده ممنوع الوقوف فيه، أنا مش بهزّر', reps:[
+    {t:'أنا ماشي حالًا', say:'طيب، امشي على مهلك وخد بالك من الإشارة'},
+    {t:'فين أقرب بنزينة؟', say:'على طول وأنت داخل، شمال قبل الكوبري'}]},
+  {who:'وليد — بيشتغل في الجراج', line:'أي عربية تعبانة هاتها للجراج، بنصلّح كل حاجة', reps:[
+    {t:'بتعملوا إيه بالظبط؟', say:'تصليح وبنزين ودهان كمان', reps:[
+      {t:'بكام الدهان؟', say:'٣٠٠ ج.م في الجراج، وسبع ألوان تقول لي عليها'},
+      {t:'وفيه تزويد؟', say:'أيوه، موتور وكاوتش وشحنة نيترو — ادخل الجراج وشوف'}]},
+    {t:'ماشي يا وليد', say:'تنوّر يا باشا، الجراج فاتح على طول'}]}
 ];
 let talkReplies=null, talkPed=null;
 function renderReplies(reps){
@@ -5043,6 +5111,7 @@ function tick(dt){
     updateLights(dt);
     updateTraffic(dt);
     updatePeds(dt);
+    try{ chatterTick(dt); }catch(e){}
     updateCrossers(dt);
     updatePhase2(dt);
     if(!state.driving) Sound.engine(0);
@@ -5447,4 +5516,4 @@ function fetchGarageCar(){
 }
 
 try{ buildGarage(); }catch(e){ console.warn('garage failed',e); }
-window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};
+window.__game={THREE,scene,camera,renderer,player,state,vehicles,traffic,colliders,setTimeOfDay,peds,police,footCops,addStar,bubble,bubbles,spawnPolice,policeCar,makeSedanProc,Sound,trafficBlocker,crossers,PERF,applyPerfScene,spawnStreetEvent,clearStreetEvent,resolveStreetEvent,talkToPed,nearestPed,showTalk,peds,talkMech,MECH,STATION,refuel,nearFuel,RACER,startRace,endRace,RACE_CPS,removeRival,honk,startShopJob,SHOWROOM,LOT,buyShowroomCar,buildShowroom,updateShowroom,TALK_TREES,chooseReply,GARAGE,spikes,dropSpikes,clearSpikes,autoPerfTick,AUTO,saveProgress,loadProgress,SAVE_KEY,policeShout,updateSpikes,spawnIntercept,updateIntercept,heli,updateHeli,buildHeli,nitro,nitroTick,updateNitroVisual,upg,TUNE,buyTune,updateTuneUI,tunePrice,tuneLabel,CHATTER,chatterTick,chatterSay,chatterContext,chatterHorn,getCheckpoint:function(){return checkpoint;},spawnCheckpoint,clearCheckpoint,buildGarage,updateGarage,fetchGarageCar,paintGarageCar,paintVehicle,PAINTS,getPaintIdx:function(){return paintIdx;},setPaintIdx:function(i){paintIdx=i;},getLight:function(){return lightPhase;},setLight:function(p){lightPhase=p;lightT=0;paintLights();}};

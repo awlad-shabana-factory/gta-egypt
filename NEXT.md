@@ -729,3 +729,13 @@ live ?v=112 · verified live (three buttons appear in the garage, buying deducts
 - `updateTuneUI(show)` is called from `updateGarage`, so the row only shows on foot inside the garage with a car parked
 - gotcha: `loadProgress` runs at line ~5257, before `TUNE`/`PAINTS` are declared, so it may only touch `upg` and `nitro.max` — never the `TUNE` table
 - next deploy: bump `?v=113`
+
+## p89 — كلام الشارع (street chatter)
+live ?v=113 · verified live (contexts resolve correctly for default/shop/night/stars/nitro/fast/tuktuk, chatter makes a bubble on the nearest ped, 9-16 s cooldown, horn triggers a shout about half the time, three new talk trees load, regression green)
+- `CHATTER` map of Egyptian lines per context; `chatterContext()` picks stars → nitro → tuktuk → fast → night → shop → default
+- `chatterTick(dt)` runs from the main loop after `updatePeds`, picks the nearest ped between 3 m and 34 m, and makes them say a line; cooldown 9-16 s so the street never turns into a wall of text
+- `chatterHorn()` fires from `horn()` with a 55% chance, so a honk sometimes gets you a shout back
+- shop context uses the existing `SHOP={x0:19,x1:34,z0:13,z1:26}` bounds, so people near «أولاد شبانة» talk about بسبوسة and حلويات
+- three new talk trees: أم خميس (خضار), عسكري مرور, وليد من الجراج (nested replies point at the paint shop and the new tune upgrades)
+- gotcha: bubble sprites land at the vertical centre of the screen in the default camera, right behind the zone banner — when photographing chatter, aim the camera so the ped sits in the left third
+- next deploy: bump `?v=114`
